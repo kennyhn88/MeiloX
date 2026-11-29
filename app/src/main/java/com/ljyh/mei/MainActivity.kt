@@ -861,7 +861,13 @@ class MainActivity : ComponentActivity() {
                         active && !isLandscape -> navigationBottomMargin + searchToolbarSurfaceHeight -
                             searchToolbarVerticalOffset + searchControlSpacing
                         shouldAllowNavigationBar && !isLandscape ->
-                            navigationBottomMargin + NavigationBarHeight - NavigationBarBottomMargin
+                            // Bottom bar was lowered by NavigationBarBottomMargin
+                            // (bottomMargin, fc6cb96b) but this anchor still used
+                            // the old margin, so the mini player floated one margin
+                            // above the compact row. Subtract it once more so the
+                            // capsule rests on the lowered bar.
+                            navigationBottomMargin + NavigationBarHeight -
+                                NavigationBarBottomMargin * 2
                         else -> navigationBottomMargin
                     }
                     val collapsedBound = collapsedBottomReservation + miniPlayerHeight
@@ -915,9 +921,11 @@ class MainActivity : ComponentActivity() {
                     // while the visible accessory is inline. Include the bottom allocation.
                     val chromeReservation = remember(playerBottomSheetState, navigationBottomMargin) {
                         {
-                            NavigationBarSurfaceHeight + navigationBottomMargin +
+                            // Same lowered-bar shift as collapsedBottomReservation.
+                            NavigationBarSurfaceHeight + navigationBottomMargin -
+                                NavigationBarBottomMargin +
                                 if (playerBottomSheetState.isDismissed) 0.dp
-                                else NavigationBarBottomMargin + MiniPlayerHeight
+                                else MiniPlayerHeight
                         }
                     }
                     val navigationHint = remember(chromeHintProgress, chromeReservation, navigationBottomMargin) {
@@ -968,7 +976,7 @@ class MainActivity : ComponentActivity() {
                     }
                     val searchResultsBottomPadding = remember(searchBottomInsets, density, playerDismissed, isLandscape) {
                         searchBottomInsets.add(
-                            WindowInsets(bottom = (if (isLandscape) 0.dp else NavigationBarHeight - NavigationBarBottomMargin) +
+                            WindowInsets(bottom = (if (isLandscape) 0.dp else NavigationBarHeight - NavigationBarBottomMargin * 2) +
                                 if (playerDismissed) 0.dp else miniPlayerHeight),
                         ).asPaddingValues(density)
                     }
@@ -2155,7 +2163,8 @@ private fun playerAwareWindowInsetsForRoute(
     val allowsNavigationBar = allowsBottomNavigation(route) || route == Screen.Search.route
     var bottom = if (allowsNavigationBar || !playerDismissed) navigationBottomMargin else bottomInset
     if (!isLandscape && allowsNavigationBar && (navigationBarVisible || route == Screen.Setting.route)) {
-        bottom += NavigationBarHeight - NavigationBarBottomMargin
+        // Lowered bottom bar: see collapsedBottomReservation.
+        bottom += NavigationBarHeight - NavigationBarBottomMargin * 2
     }
     if (!playerDismissed || route == Screen.Setting.route) {
         bottom += if (isLandscape) LandscapeMiniPlayerHeight else MiniPlayerHeight
