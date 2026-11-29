@@ -68,6 +68,8 @@ import com.ljyh.mei.data.model.toSourceTrack
 import com.ljyh.mei.source.shared.OnlinePodcast as Podcast
 import com.ljyh.mei.data.model.toMediaItem
 import com.ljyh.mei.data.model.toMediaMetadata
+import com.ljyh.mei.source.shared.OnlineRadioSection
+import com.ljyh.mei.source.shared.OnlineRadioStation
 import com.ljyh.mei.playback.queue.ListQueue
 import com.ljyh.mei.ui.component.globalProfileHeaderAction
 import com.ljyh.mei.ui.component.item.Track
@@ -107,6 +109,10 @@ fun PodcastScreen(
     val isVisitor = !state.isSignedIn
     val listState = rememberLazyListState()
     val colors = LocalGlassColors.current
+    if (state.providerId == com.ljyh.mei.source.api.ProviderIds.APPLE_MUSIC) {
+        AppleMusicRadioHome(state, viewModel, bottomPadding, isNavigationTab)
+        return
+    }
     val pageBackground = if (state.selectedTab == PodcastTab.Subscriptions || colors.isDark) {
         colors.groupedBackground
     } else {
@@ -250,6 +256,137 @@ fun PodcastScreen(
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppleMusicRadioHome(
+    state: PodcastUiState,
+    viewModel: PodcastViewModel,
+    bottomPadding: Dp,
+    isNavigationTab: Boolean,
+) {
+    val navController = LocalNavController.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    var selectedSectionId by rememberSaveable(state.providerId) { mutableStateOf<String?>(null) }
+    val colors = LocalGlassColors.current
+    val visibleSections = remember(state.radioSections, selectedSectionId) {
+        selectedSectionId?.let { id -> state.radioSections.filter { it.id == id } } ?: state.radioSections
+    }
+    MeiloXPinnedListPage(
+        title = stringResource(R.string.podcasts),
+        bottomPadding = bottomPadding,
+        listState = listState,
+        horizontalContentPadding = 0.dp,
+        largeTitleHorizontalPadding = 16.dp,
+        verticalArrangement = Arrangement.spacedBy(22.dp),
+        onNavigateBack = if (isNavigationTab) null else ({ navController.navigateUp() }),
+        actions = { listOfNotNull(if (isNavigationTab) globalProfileHeaderAction() else null) },
+        backgroundColor = colors.groupedBackground,
+    ) {
+        if (state.isLoading && state.radioSections.isEmpty()) {
+            item(key = "apple-radio-loading") { InlineLoadingState() }
+        } else if (state.error != null && state.radioSections.isEmpty()) {
+            item(key = "apple-radio-error") { InlineErrorState(state.error, viewModel::refresh) }
+        } else if (state.radioSections.isEmpty()) {
+            item(key = "apple-radio-empty") {
+                PodcastSubscriptionsEmptyState(
+                    title = "暂无 Apple Music 播客与电台内容",
+                    description = "请下拉刷新后重试。",
+                )
+            }
+        } else {
+            if (state.radioSections.size > 1) {
+                item(key = "apple-radio-categories") {
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth().glasmioHorizontalEdgeToEdge().swipeBackExcluded(),
+                        contentPadding = glasmioHorizontalContentPadding(PaddingValues(horizontal = 16.dp)),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        item(key = "apple-radio-all") {
+                            PodcastCategoryTab("全部", selectedSectionId == null) { selectedSectionId = null }
+                        }
+                        items(state.radioSections, key = { "radio-filter-${it.id}" }) { section ->
+                            PodcastCategoryTab(section.title, selectedSectionId == section.id) {
+                                selectedSectionId = section.id
+                            }
+                        }
+                    }
+                }
+            }
+            visibleSections.forEach { section ->
+                item(key = "apple-radio-section-${section.id}") {
+                    AppleMusicRadioSection(section) { station ->
+                        when (station.contentType) {
+                            "playlists" -> Screen.SourceContent.navigate(navController) {
+                                addPath(android.net.Uri.encode(com.ljyh.mei.source.api.ProviderIds.APPLE_MUSIC))
+                                addPath("playlist")
+                                addPath(android.net.Uri.encode(station.resourceId))
+                            }
+                            "albums" -> Screen.SourceContent.navigate(navController) {
+                                addPath(android.net.Uri.encode(com.ljyh.mei.source.api.ProviderIds.APPLE_MUSIC))
+                                addPath("album")
+                                addPath(android.net.Uri.encode(station.resourceId))
+                            }
+                            else -> scope.launch {
+                                try {
+                                    if (!viewModel.openRadioStation(station)) {
+                                        android.widget.Toast.makeText(context, R.string.load_failed, android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    android.widget.Toast.makeText(context, R.string.load_failed, android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppleMusicRadioSection(
+    section: OnlineRadioSection,
+    onClick: (OnlineRadioStation) -> Unit,
+) {
+    val colors = LocalGlassColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = section.title,
+            style = IosTypography.title2,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.content,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        LazyRow(
+            modifier = Modifier.fillMaxWidth().glasmioHorizontalEdgeToEdge().swipeBackExcluded(),
+            contentPadding = glasmioHorizontalContentPadding(PaddingValues(horizontal = HomeRowHorizontalPadding)),
+            horizontalArrangement = Arrangement.spacedBy(homeCardSpacing(rememberDeviceInfo().isLandscape)),
+        ) {
+            items(section.stations, key = { "${section.id}:${it.id}" }) { station ->
+                val coverShape = ContinuousRoundedRectangle(8.dp)
+                Column(
+                    modifier = Modifier.width(176.dp).height(244.dp).clickable { onClick(station) },
+                ) {
+                    AsyncImage(
+                        model = station.artworkUrl,
+                        contentDescription = station.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(coverShape).homeArtworkBorder(coverShape),
+                    )
+                    FixedCardCaption(
+                        title = station.title,
+                        subtitle = station.subtitle,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
                 }
             }
         }

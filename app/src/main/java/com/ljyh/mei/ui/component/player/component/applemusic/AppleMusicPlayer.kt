@@ -64,6 +64,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.foundation.Image
 import com.ljyh.mei.ui.component.player.LocalPlayerArtwork
+import com.ljyh.mei.ui.component.player.LocalPlayerMotionArtwork
 import com.ljyh.mei.ui.component.player.LocalPlayerLyricsRequest
 import com.ljyh.mei.ui.component.player.PlayerArtworkTransition
 import com.ljyh.mei.ui.component.sheet.playerArtwork
@@ -792,6 +793,7 @@ fun AppleMusicPlayer(
                                     if (showQueue) page = AppleMusicPlayerPage.Artwork
                                     else overlayHandler.showPlaylist()
                                 },
+                                onOutputClick = { overlayHandler.showAudioOutput() },
                                 onSleepTimerClick = { overlayHandler.showSleepTimer() },
                                 onAddToPlaylistClick = {
                                     mediaMetadata?.let { overlayHandler.showAddToPlaylist(it) }
@@ -877,6 +879,13 @@ fun AppleMusicPlayer(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),
                             )
+                            if (currentCoverUrl == mediaMetadata?.coverUrl) {
+                                AppleMotionArtworkPreview(
+                                    LocalPlayerMotionArtwork.current,
+                                    Modifier.fillMaxSize(),
+                                    isVisible = sheetExpanded && isPlaying && !showDetail,
+                                )
+                            }
                         }
                     }
                 }

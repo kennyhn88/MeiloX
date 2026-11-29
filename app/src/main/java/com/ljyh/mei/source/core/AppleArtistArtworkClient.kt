@@ -53,6 +53,17 @@ internal fun AppleArtistLogo.displayUrl(targetEdgePx: Int): String {
         .build().toString()
 }
 
+internal fun validatedAppleMusicVideoPreview(value: String?): String? {
+    val url = value?.takeIf { it.length in 1..4096 }?.toHttpUrlOrNull() ?: return null
+    val extension = url.pathSegments.lastOrNull()?.substringAfterLast('.')?.lowercase()
+    return url.toString().takeIf {
+        url.scheme == "https" && url.port == 443 &&
+            url.host in setOf("video-ssl.itunes.apple.com", "video.itunes.apple.com") &&
+            url.username.isEmpty() && url.password.isEmpty() && url.fragment == null &&
+            url.encodedPath.startsWith("/itunes-assets/Video") && extension in setOf("m4v", "mp4")
+    }
+}
+
 @Singleton
 internal class AppleArtistArtworkClient @Inject constructor() : AppleArtistCatalog {
     private val policy = ScriptNetworkPolicy(listOf(ITUNES_HOST, MUSIC_HOST))
@@ -100,6 +111,19 @@ internal class AppleArtistArtworkClient @Inject constructor() : AppleArtistCatal
             ))
         }
         return songs.mapValues { (_, recordings) -> recordings.distinct() }
+    }
+
+    internal suspend fun artistMotionVideoPreview(artistId: String, storefront: String): String? {
+        require(ARTIST_ID.matches(artistId) && STOREFRONT.matches(storefront))
+        val url = itunesUrl("lookup", storefront)
+            .addQueryParameter("id", artistId)
+            .addQueryParameter("entity", "musicVideo")
+            .addQueryParameter("limit", "30")
+            .build()
+        return itunesResults(url, SONG_LIMIT_BYTES).asSequence()
+            .filter { row -> row.text("kind") == "music-video" && row.text("artistId") == artistId }
+            .mapNotNull { row -> validatedAppleMusicVideoPreview(row.text("previewUrl")) }
+            .firstOrNull()
     }
 
     override suspend fun artistLogo(artistId: String, storefront: String, pageUrl: String?): AppleArtistLogo? {

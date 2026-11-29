@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -78,9 +79,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -100,6 +105,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -175,6 +181,7 @@ import com.ljyh.mei.ui.component.item.ThreeRowSongList
 import com.ljyh.mei.ui.component.item.trackAlternateVersionAction
 import com.ljyh.mei.ui.component.shimmer.ShimmerHost
 import com.ljyh.mei.ui.component.utils.rememberDeviceInfo
+import com.ljyh.mei.ui.component.utils.AlertDialogInput
 import com.ljyh.mei.ui.local.LocalNavController
 import com.ljyh.mei.ui.local.LocalPlayerAwareWindowInsets
 import io.github.neoruaa.glasmio.scaffold.glasmioHorizontalContentPadding
@@ -221,6 +228,17 @@ fun SourceFeedScreen(
     val selectedId = providerId ?: preferredId
     val providers by viewModel.providers.collectAsState()
     var categoryId by rememberSaveable(kind, selectedId) { mutableStateOf(initialCategory) }
+    val recentAlbumsFlow = remember(viewModel, selectedId) { viewModel.recentPlayedAlbums(selectedId) }
+    val recentAlbums by recentAlbumsFlow.collectAsState(initial = emptyList())
+    val appleMusicDiscover = kind == FeedKind.DISCOVER && selectedId == "applemusic"
+    val feedCategoryId = if (appleMusicDiscover && initialCategory == null) null else categoryId
+    val discoverSections = remember(state.sections, appleMusicDiscover) {
+        if (appleMusicDiscover) mergeDuplicateDiscoverAlbumSections(state.sections) else state.sections
+    }
+    var expandedDiscoverSectionId by rememberSaveable(kind, selectedId, categoryId) { mutableStateOf<String?>(null) }
+    BackHandler(enabled = kind == FeedKind.DISCOVER && expandedDiscoverSectionId != null) {
+        expandedDiscoverSectionId = null
+    }
     val selection = remember(selectedId) { mutableStateOf<Pair<Track, Rect>?>(null) }
     val trackMenuAnchor = rememberGlasmioMenuAnchorState()
     val listState = rememberSaveable(kind, selectedId, categoryId, saver = LazyListState.Saver) { LazyListState() }
@@ -269,7 +287,7 @@ fun SourceFeedScreen(
         }
     }
     SourceBrowseScrollRequests(listState)
-    val feedRequest = remember(kind, categoryId, providerId) { SourceContentRequest.Feed(kind, categoryId, providerId) }
+    val feedRequest = remember(kind, feedCategoryId, providerId) { SourceContentRequest.Feed(kind, feedCategoryId, providerId) }
     LaunchedEffect(feedRequest) { viewModel.open(feedRequest) }
 
     val greeting = remember { getGreeting() }
@@ -278,6 +296,21 @@ fun SourceFeedScreen(
     // Local function references can compare equal even when their captured source or player changes.
     val currentOpenCard = rememberUpdatedState<(SourceFeedCard) -> Unit> { card -> openCard(card) }
     val onActionCard = remember { { card: SourceFeedCard -> currentOpenCard.value(card) } }
+    val onOpenRecentAlbum: (RecentPlayedAlbum) -> Unit = remember(viewModel, nav, scope, context) {
+        { album: RecentPlayedAlbum ->
+            scope.launch {
+                try {
+                    val ref = viewModel.resolveRecentAlbum(album)
+                    if (ref != null) navigateSourceContent(nav, ref)
+                    else Toast.makeText(context, "未找到对应的专辑页面", Toast.LENGTH_SHORT).show()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    Toast.makeText(context, R.string.load_failed, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val feedMaxWidth = maxWidth
         val device = rememberDeviceInfo()
@@ -302,7 +335,7 @@ fun SourceFeedScreen(
                     if (providerId == null) sourceOptionsHeaderAction(
                         "source-feed-provider", "music.note.list", "切换音源", selectedId,
                         choices.map { it.id to it.displayName }, viewModel::selectProvider,
-                        onOpenSettings = if (kind == FeedKind.HOME && isNavigationTab) {
+                        onOpenSettings = if ((kind == FeedKind.HOME || kind == FeedKind.DISCOVER) && isNavigationTab) {
                             { nav.navigateTopLevel(Screen.Setting.route) }
                         } else null,
                     ) else null,
@@ -330,10 +363,14 @@ fun SourceFeedScreen(
                         top = padding.calculateTopPadding() - if (kind == FeedKind.HOME) 4.dp else 0.dp,
                         bottom = padding.calculateBottomPadding() + if (kind == FeedKind.HOME) HomeSectionSpacing else 0.dp,
                     )),
-                    verticalArrangement = Arrangement.spacedBy(if (kind == FeedKind.DISCOVER) 16.dp else HomeSectionSpacing),
+                    verticalArrangement = Arrangement.spacedBy(if (kind == FeedKind.DISCOVER) 26.dp else HomeSectionSpacing),
                 ) {
                     if (!device.isLandscape) item("source-feed-title") {
-                        Text(title, style = IosTypography.largeTitle, color = glassColors.content,
+                        Text(if (kind == FeedKind.HOME) greeting else title,
+                            style = if (kind == FeedKind.DISCOVER) IosTypography.largeTitle.copy(
+                                fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.2).sp,
+                            ) else IosTypography.largeTitle,
+                            color = glassColors.content,
                             modifier = if (kind == FeedKind.HOME) Modifier.graphicsLayer {
                                 val collapse = collapseState.value.coerceIn(0f, 1f)
                                 alpha = 1f - collapse
@@ -350,7 +387,7 @@ fun SourceFeedScreen(
                             }.padding(horizontal = 16.dp)
                                 else Modifier.offset(y = (-10).dp).padding(horizontal = 16.dp, vertical = 6.dp))
                     }
-                    if (kind == FeedKind.DISCOVER && categories.isNotEmpty()) item("source-feed-categories") {
+                    if (kind == FeedKind.DISCOVER && !appleMusicDiscover && expandedDiscoverSectionId == null && categories.isNotEmpty()) item("source-feed-categories") {
                         LazyRow(Modifier.fillMaxWidth().glasmioHorizontalEdgeToEdge().swipeBackExcluded(), contentPadding = glasmioHorizontalContentPadding(PaddingValues(horizontal = 16.dp)),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(categories, key = { it.id }) { category ->
@@ -367,15 +404,17 @@ fun SourceFeedScreen(
                     }
                     if (state.providerId == selectedId) {
                         if (kind == FeedKind.DISCOVER) {
-                            sourceDiscoverItems(state.sections, discoverColumns, !device.isTablet, { navigateSourceContent(nav, it) }, play,
-                                { track, anchor -> selection.value = track to anchor }, onActionCard, loadingCard, trackMenuAnchor)
+                            sourceDiscoverItems(discoverSections, discoverColumns, !device.isTablet, { navigateSourceContent(nav, it) }, play,
+                                { track, anchor -> selection.value = track to anchor }, onActionCard, loadingCard, trackMenuAnchor,
+                                expandedSectionId = expandedDiscoverSectionId,
+                                onMoreSection = { expandedDiscoverSectionId = it },
+                                onBack = { expandedDiscoverSectionId = null },
+                                availableWidth = feedMaxWidth,
+                                appleMusicEditorialSpotlight = appleMusicDiscover)
                         } else state.sections.forEachIndexed { index, section ->
                             item(key = "source-feed:${state.providerId}:${section.id}") {
-                                val resolvedSection = remember(section, index, greeting) {
-                                    if (index == 0 && section.layout == SourceFeedLayout.HERO) section.copy(title = greeting) else section
-                                }
                                 SourceFeedSectionContent(
-                                    resolvedSection,
+                                    section,
                                     onOpen = onOpenContent,
                                     onPlay = play,
                                     onMore = onMoreTrack,
@@ -385,6 +424,16 @@ fun SourceFeedScreen(
                                     menuAnchorState = trackMenuAnchor,
                                     availableWidth = feedMaxWidth,
                                 )
+                            }
+                            if (kind == FeedKind.HOME && index == 0 && recentAlbums.isNotEmpty()) {
+                                item(key = "source-home-recent-albums:$selectedId") {
+                                    RecentPlayedAlbumsSection(recentAlbums, onOpenRecentAlbum)
+                                }
+                            }
+                        }
+                        if (kind == FeedKind.HOME && state.sections.isEmpty() && recentAlbums.isNotEmpty()) {
+                            item(key = "source-home-recent-albums:$selectedId") {
+                                RecentPlayedAlbumsSection(recentAlbums, onOpenRecentAlbum)
                             }
                         }
                         sourceBrowseStatus(state, state.sections.sumOf { if (it.cards.isNotEmpty()) it.cards.size else it.items.size },
@@ -398,7 +447,65 @@ fun SourceFeedScreen(
             }
         }
     }
-    SourceTrackActions(selection, viewModel, menuAnchorState = trackMenuAnchor)
+}
+
+private fun mergeDuplicateDiscoverAlbumSections(sections: List<SourceFeedSection>): List<SourceFeedSection> {
+    val merged = mutableListOf<SourceFeedSection>()
+    val albumSectionIndexes = mutableMapOf<String, Int>()
+    sections.forEach { section ->
+        val titleKey = section.title.trim().lowercase()
+        if (section.layout != SourceFeedLayout.ALBUMS || titleKey.isEmpty()) {
+            merged += section
+            return@forEach
+        }
+        val existingIndex = albumSectionIndexes[titleKey]
+        if (existingIndex == null) {
+            albumSectionIndexes[titleKey] = merged.size
+            merged += section
+        } else {
+            val existing = merged[existingIndex]
+            merged[existingIndex] = existing.copy(
+                items = (existing.items + section.items).distinctBy { it.ref },
+                cards = (existing.cards + section.cards).distinctBy { it.id },
+                subtitle = existing.subtitle?.takeIf(String::isNotBlank) ?: section.subtitle,
+            )
+        }
+    }
+    return merged
+}
+
+@Composable
+private fun RecentPlayedAlbumsSection(
+    albums: List<RecentPlayedAlbum>,
+    onOpen: (RecentPlayedAlbum) -> Unit,
+) {
+    val device = rememberDeviceInfo()
+    val cardSize = homePlaylistCardSize(device.isLandscape)
+    val rowState = rememberLazyListState()
+    Column(Modifier.fillMaxWidth()) {
+        Text("最近播放", modifier = Modifier.padding(horizontal = HomeRowHorizontalPadding, vertical = HomeSectionTitlePadding),
+            color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Bold, fontSize = 20.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        LazyRow(
+            state = rowState,
+            flingBehavior = rememberHomeRowFlingBehavior(rowState),
+            modifier = Modifier.fillMaxWidth().glasmioHorizontalEdgeToEdge().swipeBackExcluded(),
+            contentPadding = glasmioHorizontalContentPadding(PaddingValues(horizontal = HomeRowHorizontalPadding)),
+            horizontalArrangement = Arrangement.spacedBy(homeCardSpacing(device.isLandscape)),
+        ) {
+            items(albums, key = { it.key }) { album ->
+                PlaylistCard(
+                    id = album.key,
+                    title = album.title,
+                    coverImg = album.artworkUrl,
+                    cardSize = cardSize,
+                    secondaryTitle = album.artists.joinToString(" / ").takeIf(String::isNotBlank),
+                    imageSize = false,
+                    onClick = { onOpen(album) },
+                )
+            }
+        }
+    }
 }
 
 /** Uses the native home-feed card and song-row primitives for every provider. */
@@ -419,15 +526,32 @@ internal fun SourceFeedSectionContent(
     val spacing = homeCardSpacing(landscape)
     val tracks = remember(section.items) { section.items.filterIsInstance<SourceItem.TrackItem>().map { it.track } }
     Column(Modifier.fillMaxWidth()) {
-        if (section.title.isNotBlank()) Text(
-            section.title,
-            modifier = Modifier.padding(horizontal = HomeRowHorizontalPadding, vertical = HomeSectionTitlePadding),
-            color = MaterialTheme.colorScheme.onBackground,
-            fontWeight = FontWeight.Bold,
-            fontSize = 20.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (homeTrackRows) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = HomeRowHorizontalPadding, vertical = HomeSectionTitlePadding),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(section.title, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onBackground,
+                    fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                section.subtitle?.takeIf(String::isNotBlank)?.let { subtitle ->
+                    Text(subtitle, modifier = Modifier.padding(start = 8.dp), color = LocalGlassColors.current.secondaryContent,
+                        style = IosTypography.subheadline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        } else {
+            if (section.title.isNotBlank()) Text(
+                section.title,
+                modifier = Modifier.padding(horizontal = HomeRowHorizontalPadding, vertical = HomeSectionTitlePadding),
+                color = MaterialTheme.colorScheme.onBackground,
+                fontWeight = FontWeight.Bold,
+                fontSize = 20.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            section.subtitle?.takeIf(String::isNotBlank)?.let { subtitle ->
+                Text(subtitle, modifier = Modifier.padding(start = HomeRowHorizontalPadding, end = HomeRowHorizontalPadding, bottom = 8.dp),
+                    color = LocalGlassColors.current.secondaryContent, style = IosTypography.subheadline,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
         if (section.layout == SourceFeedLayout.HERO && section.cards.isNotEmpty()) {
             val cardKeys = remember(section.cards) { section.cards.map { it.id } }
             HomeRecommendationRow(cardKeys) { index ->
@@ -439,8 +563,9 @@ internal fun SourceFeedSectionContent(
                     card.title.ifBlank { track?.title.orEmpty() },
                     track?.hasAlternateVersion == true,
                 )
-                val cardExtInfo = remember(card.iconUrl, card.subtitle) {
-                    CardExtInfo(icon = card.iconUrl.takeIf(String::isNotEmpty), text = card.subtitle)
+                val hideCardSubtitle = homeTrackRows && section.title == "专属精选推荐"
+                val cardExtInfo = remember(card.iconUrl, card.subtitle, hideCardSubtitle) {
+                    CardExtInfo(icon = card.iconUrl.takeIf(String::isNotEmpty), text = card.subtitle.takeUnless { hideCardSubtitle }.orEmpty())
                 }
                 val cardClick = remember(onAction, card) { { onAction(card) } }
                 RecommendCard(cover = card.artworkUrl, title = card.title,
@@ -459,7 +584,7 @@ internal fun SourceFeedSectionContent(
                 val value = section.items[index]
                 val track = (value as? SourceItem.TrackItem)?.track
                 val alternateVersion = trackAlternateVersionAction(track?.ref, value.title, track?.hasAlternateVersion == true)
-                val subtitle = remember(value) {
+                val subtitle = if (homeTrackRows && section.title == "专属精选推荐") "" else remember(value) {
                     when (value) {
                         is SourceItem.TrackItem -> value.track.artists.joinToString(" / ") { it.name }
                         is SourceItem.PlaylistItem -> value.playlist.creatorName
@@ -586,29 +711,161 @@ private fun LazyListScope.sourceDiscoverItems(
     onOpen: (ContentRef) -> Unit, onPlay: (List<Track>, Int) -> Unit, onMore: (Track, Rect) -> Unit,
     onAction: (SourceFeedCard) -> Unit, loadingCard: String?,
     menuAnchorState: GlasmioMenuAnchorState,
+    expandedSectionId: String?, onMoreSection: (String) -> Unit, onBack: () -> Unit,
+    availableWidth: androidx.compose.ui.unit.Dp,
+    appleMusicEditorialSpotlight: Boolean = false,
 ) {
+    val expanded = sections.firstOrNull { it.id == expandedSectionId }
+    if (expanded != null) {
+        item("source-discover-expanded-heading:${expanded.id}") {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                Text("‹ 返回新发现", modifier = Modifier.clickable(onClick = onBack).padding(vertical = 10.dp),
+                    color = MaterialTheme.colorScheme.primary, style = IosTypography.subheadline)
+                Text(expanded.title, style = IosTypography.title2)
+                expanded.subtitle?.takeIf(String::isNotBlank)?.let {
+                    Text(it, style = IosTypography.subheadline, color = LocalGlassColors.current.secondaryContent)
+                }
+            }
+        }
+        if (expanded.layout == SourceFeedLayout.TRACKS || expanded.cards.isNotEmpty()) item("source-discover-expanded-content:${expanded.id}") {
+            SourceFeedSectionContent(expanded.copy(title = "", subtitle = null), onOpen, onPlay, onMore, onAction,
+                loadingCard, menuAnchorState = menuAnchorState)
+        } else if (expanded.items.isNotEmpty()) items(expanded.items.chunked(columns),
+            key = { row -> "source-discover-grid:${expanded.id}:${row.first().ref}" }) { row ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { value -> Box(Modifier.weight(1f)) { SourceDiscoverCard(value, false) { onOpen(value.ref) } } }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        return
+    }
+
     sections.forEachIndexed { sectionIndex, section ->
-        if (section.cards.isNotEmpty()) {
-            item("source-discover-cards:${section.id}") {
-                SourceFeedSectionContent(section, onOpen, onPlay, onMore, onAction, loadingCard, menuAnchorState = menuAnchorState)
+        if (section.items.isEmpty() && section.cards.isEmpty()) return@forEachIndexed
+        val isAppleMusicEditorialSpotlight = appleMusicEditorialSpotlight &&
+            section.id == "apple-music-editorial-featured" && section.layout == SourceFeedLayout.HERO && section.items.isNotEmpty()
+        if (isAppleMusicEditorialSpotlight) item("source-discover-shelf:${section.id}") {
+            AppleMusicSpotlightShelf(section, availableWidth, onOpen)
+        } else item("source-discover-shelf:${section.id}") {
+            Column(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().clickable { onMoreSection(section.id) }.padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(section.title, modifier = Modifier.weight(1f, fill = false), style = IosTypography.title2,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            SfIcon("chevron.right", null, Modifier.padding(start = 4.dp), tint = LocalGlassColors.current.secondaryContent,
+                                size = 18.dp, weight = FontWeight.SemiBold)
+                        }
+                        section.subtitle?.takeIf(String::isNotBlank)?.let {
+                            Text(it, style = IosTypography.subheadline, color = LocalGlassColors.current.secondaryContent,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                if (section.cards.isNotEmpty() || section.layout == SourceFeedLayout.TRACKS) {
+                    SourceFeedSectionContent(section.copy(title = "", subtitle = null), onOpen, onPlay, onMore,
+                        onAction, loadingCard, menuAnchorState = menuAnchorState)
+                } else {
+                    val cardContentWidth = (availableWidth - 40.dp).coerceAtLeast(1.dp)
+                    val heroSection = sectionIndex == 0 && section.layout == SourceFeedLayout.HERO
+                    val cardWidth = if (heroSection) cardContentWidth * .90f else cardContentWidth * .42f
+                    LazyRow(Modifier.fillMaxWidth().glasmioHorizontalEdgeToEdge().swipeBackExcluded(),
+                        contentPadding = glasmioHorizontalContentPadding(PaddingValues(horizontal = 16.dp)),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(section.items.indices.toList(), key = { index ->
+                            "source-discover-item:${section.id}:${section.items[index].ref}"
+                        }) { index ->
+                            val value = section.items[index]
+                            Box(Modifier.width(cardWidth)) {
+                                SourceDiscoverCard(value, featured && heroSection) { onOpen(value.ref) }
+                            }
+                        }
+                    }
+                }
             }
-        } else if (section.layout == SourceFeedLayout.TRACKS) {
-            item("source-discover-tracks:${section.id}") {
-                SourceFeedSectionContent(section, onOpen, onPlay, onMore, menuAnchorState = menuAnchorState)
-            }
-        } else {
-            val hero = section.items.firstOrNull()?.takeIf { featured && sectionIndex == 0 && it is SourceItem.PlaylistItem }
-            if (sections.size > 1 && section.title.isNotBlank()) item("source-discover-heading:${section.id}") {
-                Text(section.title, style = IosTypography.title2, modifier = Modifier.padding(horizontal = 16.dp))
-            }
-            hero?.let { value -> item("source-discover-featured:${value.ref}") {
-                Box(Modifier.padding(horizontal = 16.dp)) { SourceDiscoverCard(value, true) { onOpen(value.ref) } }
-            } }
-            val entries = if (hero == null) section.items else section.items.drop(1)
-            items(entries.chunked(columns), key = { row -> "source-discover-grid:${section.id}:${row.first().ref}" }) { row ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    row.forEach { value -> Box(Modifier.weight(1f)) { SourceDiscoverCard(value, false) { onOpen(value.ref) } } }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
+@Composable
+private fun AppleMusicSpotlightShelf(
+    section: SourceFeedSection,
+    availableWidth: Dp,
+    onOpen: (ContentRef) -> Unit,
+) {
+    val cardWidth = (availableWidth - 60.dp).coerceIn(280.dp, 640.dp)
+    LazyRow(
+        modifier = Modifier.fillMaxWidth().glasmioHorizontalEdgeToEdge().swipeBackExcluded(),
+        contentPadding = glasmioHorizontalContentPadding(PaddingValues(start = 20.dp, end = 40.dp)),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(section.items, key = { "apple-music-spotlight:${it.ref.providerId}:${it.ref.contentId}" }) { item ->
+            val playlist = (item as? SourceItem.PlaylistItem)?.playlist
+            val subtitle = section.subtitle?.takeIf(String::isNotBlank)
+                ?: playlist?.subtitle?.takeIf(String::isNotBlank)
+                ?: playlist?.creatorName?.takeIf(String::isNotBlank)
+                ?: "Apple Music"
+            val editorialNote = playlist?.description?.takeIf(String::isNotBlank)
+            Column(
+                modifier = Modifier.width(cardWidth).clickable { onOpen(item.ref) },
+            ) {
+                Text(
+                    text = section.title,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.52f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = item.title,
+                    modifier = Modifier.padding(top = 2.dp),
+                    fontSize = 18.sp,
+                    lineHeight = 23.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    modifier = Modifier.padding(top = 1.dp),
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .aspectRatio(1.86f)
+                        .clip(ContinuousRoundedRectangle(12.dp))
+                        .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f)),
+                ) {
+                    AsyncImage(
+                        model = item.artworkUrl,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    editorialNote?.let { note ->
+                        Box(
+                            modifier = Modifier.fillMaxSize().background(
+                                Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))),
+                            ),
+                        )
+                        Text(
+                            text = note,
+                            color = Color.White.copy(alpha = 0.94f),
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
+                        )
+                    }
                 }
             }
         }
@@ -618,13 +875,18 @@ private fun LazyListScope.sourceDiscoverItems(
 @Composable
 private fun SourceDiscoverCard(item: SourceItem, featured: Boolean, onClick: () -> Unit) {
     if (featured) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1.12f).clip(ContinuousRoundedRectangle(22.dp)).clickable(onClick = onClick)) {
+        val shape = ContinuousRoundedRectangle(16.dp)
+        Box(Modifier.fillMaxWidth().aspectRatio(1.48f).clip(shape).homeArtworkBorder(shape).clickable(onClick = onClick)) {
             AsyncImage(item.artworkUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .72f)), startY = 280f)))
-            SfIcon("music.note", null, Modifier.align(Alignment.TopStart).padding(18.dp), tint = Color.White, size = 38.dp, weight = FontWeight.Bold)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                listOf(Color.Transparent, Color.Black.copy(alpha = .72f)), startY = 280f,
+            )))
+            SfIcon("music.note", null, Modifier.align(Alignment.TopStart).padding(18.dp), tint = Color.White,
+                size = 38.dp, weight = FontWeight.Bold)
             Column(Modifier.align(Alignment.BottomStart).padding(18.dp)) {
                 val playlist = (item as? SourceItem.PlaylistItem)?.playlist
-                Text(playlist?.subtitle.orEmpty().ifBlank { stringResource(R.string.app_tab_explore) },
+                Text(playlist?.subtitle.orEmpty().ifBlank { playlist?.creatorName.orEmpty() }
+                    .ifBlank { stringResource(R.string.app_tab_explore) },
                     style = IosTypography.caption, color = Color.White.copy(alpha = .82f))
                 Text(item.title, style = IosTypography.title2, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 playlist?.playCount?.let { count ->
@@ -652,6 +914,17 @@ private fun SourceDiscoverCard(item: SourceItem, featured: Boolean, onClick: () 
             }
             Spacer(Modifier.height(7.dp))
             Text(item.title, style = IosTypography.subheadline, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val subtitle = when (item) {
+                is SourceItem.TrackItem -> item.track.artists.firstOrNull()?.name
+                is SourceItem.AlbumItem -> item.album.artists.firstOrNull()?.name
+                is SourceItem.PlaylistItem -> item.playlist.subtitle?.takeIf(String::isNotBlank)
+                    ?: item.playlist.creatorName.takeIf(String::isNotBlank)
+                is SourceItem.ArtistItem -> null
+            }
+            subtitle?.takeIf(String::isNotBlank)?.let {
+                Text(it, style = IosTypography.caption, color = LocalGlassColors.current.secondaryContent,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             if (alternateVersion != null) AlternateVersionBadge(onClick = alternateVersion.onBadgeClick)
         }
     }
@@ -1178,9 +1451,22 @@ fun SourceAccountScreen(
     val message by viewModel.message.collectAsState()
     val provider = providers.firstOrNull { it.id == providerId }
     val pluginId = installed.firstOrNull { it.manifest.providerId == providerId }?.manifest?.id
+    val catalogStorefront = pluginId?.let { viewModel.publicPluginConfiguration(it)["storefront"] }
+        .takeIf { providerId == "applemusic" }
     val nav = LocalNavController.current
+    val context = LocalContext.current
     val bottom = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
     val account = state.account.takeIf { state.providerId == providerId }
+    var showManualTokenDialog by rememberSaveable(providerId) { mutableStateOf(false) }
+    var showAppleTokenHelp by rememberSaveable(providerId) { mutableStateOf(false) }
+    val loginActions = (provider as? SourceFeatureCapability)?.features?.get("login").orEmpty()
+    val showAppleLoginSection = providerId == "applemusic" && ("webLogin" in loginActions || "importToken" in loginActions)
+    val accountDisplayName = account?.displayName ?: when {
+        state.loading || state.providerId != providerId -> "正在加载"
+        state.error != null && state.error != SourceErrorCode.AUTH_REQUIRED && state.error != SourceErrorCode.AUTH_EXPIRED ->
+            provider?.displayName ?: "音源账号"
+        else -> "未登录"
+    }
     LaunchedEffect(providerId) { viewModel.open(SourceContentRequest.Account(providerId)) }
     LaunchedEffect(providerId, state.providerId, state.loading, state.error, account) {
         if (state.providerId == providerId && !state.loading && state.error == null &&
@@ -1193,25 +1479,105 @@ fun SourceAccountScreen(
         onNavigateBack = { nav.navigateUp() },
         actions = { listOf(meiloxHeaderAction("source-account-refresh", "刷新", viewModel::refresh) { SfIcon("arrow.clockwise", null, size = 22.dp) }) },
     ) {
-        item("source-account-profile") {
-            GlasmioGroupedList {
-                GlasmioListRow(
-                    title = account?.displayName ?: when {
-                        state.loading || state.providerId != providerId -> "正在加载"
-                        state.error != null && state.error != SourceErrorCode.AUTH_REQUIRED && state.error != SourceErrorCode.AUTH_EXPIRED ->
-                            provider?.displayName ?: "音源账号"
-                        else -> "未登录"
-                    },
-                    showTopSeparator = false,
-                    showDisclosure = false,
-                    leading = {
-                        Box(Modifier.size(56.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
-                            if (account?.avatarUrl.isNullOrBlank()) SfIcon("person.crop.circle.fill", null, size = 50.dp,
-                                tint = LocalGlassColors.current.secondaryContent)
-                            else AsyncImage(account?.avatarUrl.orEmpty(), null, modifier = Modifier.size(56.dp), contentScale = ContentScale.Crop)
+        if (showAppleLoginSection) {
+            item("source-account-profile") {
+                SourceAccountProfileRow(accountDisplayName, account?.avatarUrl)
+            }
+            item("source-account-apple-actions") {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if ("webLogin" in loginActions) Button(
+                        onClick = { viewModel.login(providerId, "webLogin") },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth(0.86f).height(50.dp),
+                        shape = ContinuousRoundedRectangle(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFFA233B),
+                            contentColor = Color.White,
+                        ),
+                    ) {
+                        Text("网页登录", fontWeight = FontWeight.SemiBold)
+                    }
+                    if ("importToken" in loginActions) {
+                        Button(
+                            onClick = { showManualTokenDialog = true },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth(0.86f).height(50.dp),
+                            shape = ContinuousRoundedRectangle(16.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color.White,
+                                contentColor = Color(0xFF1C1C1E),
+                            ),
+                        ) {
+                            Text("输入用户令牌", fontWeight = FontWeight.SemiBold)
                         }
-                    },
-                )
+                        GlasmioGroupedList {
+                            GlasmioListRow(
+                                title = "如何获得令牌",
+                                subtitle = if (showAppleTokenHelp) "Safari 书签分步说明" else "查看获取步骤",
+                                systemName = if (showAppleTokenHelp) "minus.circle" else "plus.circle",
+                                trailing = { Text(if (showAppleTokenHelp) "收起" else "展开") },
+                                showTopSeparator = false,
+                                showDisclosure = false,
+                                onClick = { showAppleTokenHelp = !showAppleTokenHelp },
+                            )
+                        }
+                    }
+                    if (showAppleTokenHelp && "importToken" in loginActions) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("Safari 书签获取步骤", style = IosTypography.subheadline,
+                                fontWeight = FontWeight.SemiBold)
+                            Text("1. 在 Safari 打开 music.apple.com，并登录你自己的 Apple Music 账号。",
+                                color = LocalGlassColors.current.secondaryContent, style = IosTypography.subheadline)
+                            Text("2. 新建一个书签（可先收藏任意页面），命名为“获取令牌”，再编辑书签，把网址替换为下方完整脚本并保存。",
+                                color = LocalGlassColors.current.secondaryContent, style = IosTypography.subheadline)
+                            Text("3. 回到 music.apple.com 页面点这个书签；在弹出的“Apple Music 令牌”窗口中点“复制令牌”。",
+                                color = LocalGlassColors.current.secondaryContent, style = IosTypography.subheadline)
+                            Text("4. 回到此页点“输入用户令牌”，粘贴刚复制的值并提交。",
+                                color = LocalGlassColors.current.secondaryContent, style = IosTypography.subheadline)
+                            GlasmioCard(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text("完整书签脚本", style = IosTypography.subheadline, fontWeight = FontWeight.SemiBold)
+                                        TextButton(onClick = {
+                                            context.getSystemService(android.content.ClipboardManager::class.java)
+                                                ?.setPrimaryClip(android.content.ClipData.newPlainText(
+                                                    "Apple Music token bookmarklet",
+                                                    APPLE_MUSIC_TOKEN_BOOKMARKLET,
+                                                ))
+                                            Toast.makeText(context, "已复制完整书签脚本", Toast.LENGTH_SHORT).show()
+                                        }) {
+                                            Text("复制脚本")
+                                        }
+                                    }
+                                    SelectionContainer {
+                                        Text(
+                                            APPLE_MUSIC_TOKEN_BOOKMARKLET,
+                                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                        )
+                                    }
+                                }
+                            }
+                            Text("此脚本仅在 music.apple.com 页面读取并显示令牌，不会上传；令牌可访问你的 Apple Music 账号，请勿分享。",
+                                color = LocalGlassColors.current.secondaryContent, style = IosTypography.subheadline)
+                        }
+                    }
+                }
+            }
+        }
+        if (!showAppleLoginSection) {
+            item("source-account-profile") {
+                SourceAccountProfileRow(accountDisplayName, account?.avatarUrl)
             }
         }
         if (state.providerId == providerId && state.loading) item("source-account-loading") { SourceBrowseLoading() }
@@ -1223,27 +1589,75 @@ fun SourceAccountScreen(
                 }
             }
         }
+        if (providerId == "applemusic") {
+            val verificationState = when {
+                state.providerId != providerId || state.loading -> "正在验证"
+                account != null && state.error == null -> "已登录 · 验证通过"
+                state.error == SourceErrorCode.AUTH_REQUIRED -> "未登录"
+                state.error == SourceErrorCode.AUTH_EXPIRED -> "验证失败或令牌已失效"
+                state.error != null -> "暂时无法验证"
+                else -> "未登录"
+            }
+            val tokenState = when {
+                state.providerId != providerId || state.loading -> "正在验证"
+                account != null && state.error == null -> "联合验证通过"
+                state.error == SourceErrorCode.AUTH_REQUIRED -> "尚未登录"
+                state.error == SourceErrorCode.AUTH_EXPIRED -> "验证失败"
+                state.error != null -> "暂不可确认"
+                else -> "尚未验证"
+            }
+            val verificationDetail = account?.statusText ?: when {
+                state.loading || state.providerId != providerId -> "正在检查 Apple Music 账号验证状态。"
+                state.error == SourceErrorCode.AUTH_REQUIRED -> "登录后会使用 Bearer Developer Token 与 Music User Token 联合验证。"
+                state.error == SourceErrorCode.AUTH_EXPIRED -> "Apple Music 未接受本次令牌验证，请重新登录或检查音源配置。"
+                state.error != null -> "当前无法连接 Apple Music 验证接口，令牌状态尚未确认。"
+                else -> "登录后可验证 Apple Music 账号令牌。"
+            }
+            item("source-account-apple-verification") {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    GlasmioGroupedList {
+                        GlasmioListRow(title = "Apple Music 登录验证", trailing = { Text(verificationState) },
+                            showTopSeparator = false, showDisclosure = false)
+                        GlasmioListRow(title = "Bearer Developer Token / Music User Token",
+                            trailing = { Text(tokenState) }, showDisclosure = false)
+                        GlasmioListRow(title = "目录商店地区",
+                            trailing = { Text(appleStorefrontLabel(catalogStorefront)) }, showDisclosure = false)
+                    }
+                    Text(verificationDetail, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        color = LocalGlassColors.current.secondaryContent, style = IosTypography.subheadline)
+                    Text("实际音乐播放仍由第三方播放音源提供。",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        color = LocalGlassColors.current.secondaryContent, style = IosTypography.subheadline)
+                }
+            }
+        }
         item("source-account-settings") {
             GlasmioGroupedList {
                 GlasmioListRow(title = "配置音源", systemName = "slider.horizontal.3", showTopSeparator = false,
                     onClick = { openSourceConfiguration(pluginId, nav) })
-                val loginActions = (provider as? SourceFeatureCapability)?.features?.get("login").orEmpty()
                 val wechat = "wechatWebLogin" in loginActions
-                if ("appQrLogin" in loginActions) {
+                if (providerId != "applemusic" && "appQrLogin" in loginActions) {
                     GlasmioListRow(title = stringResource(R.string.source_login_qr), systemName = "qrcode", enabled = !busy,
                         onClick = { viewModel.login(providerId, "appQrLogin") })
                 }
-                if ("webLogin" in loginActions) {
-                    GlasmioListRow(title = if (wechat) stringResource(R.string.source_login_qq) else "网页登录",
+                if (providerId != "applemusic" && "webLogin" in loginActions) {
+                    GlasmioListRow(title = if (wechat) stringResource(R.string.source_login_qq)
+                        else if (providerId == "applemusic") "在线登录 Apple Music" else "网页登录",
                         systemName = "globe", enabled = !busy,
                         onClick = { viewModel.login(providerId, "webLogin") })
                 }
-                if (wechat) {
+                if (providerId != "applemusic" && "importToken" in loginActions) {
+                    GlasmioListRow(title = "输入 Music User Token", systemName = "key", enabled = !busy,
+                        onClick = { showManualTokenDialog = true })
+                }
+                if (providerId != "applemusic" && wechat) {
                     GlasmioListRow(title = stringResource(R.string.source_login_wechat),
                         systemName = "qrcode", enabled = !busy,
                         onClick = { viewModel.login(providerId, "wechatWebLogin") })
                 }
-                if (account != null && pluginId != null) GlasmioListRow(title = "退出登录", systemName = "rectangle.portrait.and.arrow.right",
+                if (pluginId != null && (account != null || "logout" in loginActions)) GlasmioListRow(
+                    title = if (providerId == "applemusic") "退出登录 / 清除令牌" else "退出登录",
+                    systemName = "rectangle.portrait.and.arrow.right",
                     enabled = !busy, showDisclosure = false, onClick = { viewModel.signOut(providerId) })
             }
         }
@@ -1255,6 +1669,42 @@ fun SourceAccountScreen(
         message = message?.let(::sourceBrowseErrorText).orEmpty(),
         buttons = listOf(GlasmioAlertButtonSpec("好", onClick = viewModel::dismissMessage)),
     )
+    AlertDialogInput(
+        showDialog = showManualTokenDialog,
+        title = "Apple Music Music User Token",
+        label = "粘贴 Music User Token（不是 Developer Token）",
+        secure = true,
+        onDismiss = { showManualTokenDialog = false },
+        onConfirm = { viewModel.login(providerId, "importToken", it) },
+    )
+}
+
+@Composable
+private fun SourceAccountProfileRow(displayName: String, avatarUrl: String?) {
+    GlasmioGroupedList {
+        GlasmioListRow(
+            title = displayName,
+            showTopSeparator = false,
+            showDisclosure = false,
+            leading = {
+                Box(Modifier.size(56.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+                    if (avatarUrl.isNullOrBlank()) {
+                        SfIcon("person.crop.circle.fill", null, size = 50.dp, tint = LocalGlassColors.current.secondaryContent)
+                    } else {
+                        AsyncImage(avatarUrl, null, modifier = Modifier.size(56.dp), contentScale = ContentScale.Crop)
+                    }
+                }
+            },
+        )
+    }
+}
+
+private fun appleStorefrontLabel(value: String?): String {
+    val code = value?.trim()?.lowercase(java.util.Locale.ROOT)?.takeIf { it.matches(Regex("[a-z]{2}")) } ?: "cn"
+    val label = mapOf("cn" to "中国大陆", "hk" to "中国香港", "mo" to "中国澳门", "tw" to "中国台湾",
+        "jp" to "日本", "us" to "美国", "sg" to "新加坡", "kr" to "韩国", "gb" to "英国",
+        "ca" to "加拿大", "au" to "澳大利亚")[code] ?: "其他地区"
+    return "$label（${code.uppercase(java.util.Locale.ROOT)}）"
 }
 
 private fun LazyListScope.sourceBrowseStatus(

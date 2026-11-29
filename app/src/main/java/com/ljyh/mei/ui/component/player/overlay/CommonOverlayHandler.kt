@@ -177,6 +177,13 @@ fun CommonOverlayHandler(
             )
         }
 
+        OverlayState.AudioOutput -> {
+            PlayerAudioOutputPicker(
+                service = stateContainer.playerConnection.service,
+                onDismiss = overlayHandler::dismiss,
+            )
+        }
+
         is OverlayState.AddToPlaylist -> SourcePlaylistPickerSheet(
             track = overlay.track,
             onDismiss = overlayHandler::dismiss,

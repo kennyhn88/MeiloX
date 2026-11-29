@@ -47,6 +47,7 @@ import com.ljyh.mei.constants.MeshStaticModeKey
 import com.ljyh.mei.constants.MeshSubdivisionKey
 import com.ljyh.mei.constants.NormalLyricTextWeightKey
 import com.ljyh.mei.constants.NormalLyricTextSizeKey
+import com.ljyh.mei.constants.MotionArtworkKey
 import com.ljyh.mei.constants.OriginalCoverKey
 import com.ljyh.mei.constants.LibraryStyle
 import com.ljyh.mei.constants.LibraryStyleKey
@@ -140,6 +141,7 @@ fun AppearanceSettings(
         else -> ""
     }
     val (keepScreenOn, setKeepScreenOn) = rememberPreference(PlayerKeepScreenOnKey, false)
+    val (motionArtwork, setMotionArtwork) = rememberPreference(MotionArtworkKey, true)
     val (originalCover, setOriginalCover) = rememberPreference(OriginalCoverKey, false)
     val (progressStyle, setProgressStyle) = rememberEnumPreference(ProgressBarStyleKey, ProgressBarStyle.LINEAR)
     val (meshFlowSpeed, setMeshFlowSpeed) = rememberPreference(MeshFlowSpeedKey, 0.25f)
@@ -295,6 +297,7 @@ fun AppearanceSettings(
                     keepScreenOn,
                     setKeepScreenOn,
                 )
+                AppearanceToggle(R.string.appearance_motion_cover, R.string.appearance_motion_cover_description, "livephoto", motionArtwork, setMotionArtwork)
                 AppearanceToggle(R.string.appearance_original_cover, R.string.appearance_original_cover_description, "photo", originalCover, setOriginalCover)
                 AppearanceChoice(
                     R.string.appearance_progress_style, "waveform.path", progressStyle, ProgressBarStyle.entries,

@@ -144,6 +144,10 @@ class PlaybackQueueManager(
         }
     }
 
+    /** LAN transfer can only describe a finite, fully materialized queue. */
+    fun isCompleteQueueForLanTransfer(): Boolean =
+        sourceContentQueue == null && pendingSourceContentContext == null && !isFmMode
+
     fun seekToQueueEntry(entryId: String) {
         cancelPendingSimilarStart()
         queueSelectionJob?.cancel()

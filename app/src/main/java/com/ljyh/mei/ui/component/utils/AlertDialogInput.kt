@@ -1,9 +1,17 @@
 package com.ljyh.mei.ui.component.utils
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -27,10 +35,11 @@ fun AlertDialogInput(
     showDialog: Boolean,
     title: String,
     label:String,
+    secure: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit
 ) {
-    var inputText by remember { mutableStateOf(TextFieldValue()) }
+    var inputText by remember(showDialog) { mutableStateOf(TextFieldValue()) }
     var submitted by remember(showDialog) { mutableStateOf(false) }
 
     GlasmioAlertDialog(
@@ -62,11 +71,29 @@ fun AlertDialogInput(
                     .height(1.dp)
                     .background(LocalGlassColors.current.separator),
             )
-            GlasmioAlertTextField(
-                value = inputText,
-                onValueChange = { inputText = it },
-                placeholder = label,
-            )
+            if (secure) {
+                BasicTextField(
+                    value = inputText,
+                    onValueChange = { inputText = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    visualTransformation = PasswordVisualTransformation(),
+                    decorationBox = { innerTextField ->
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                            if (inputText.text.isEmpty()) Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodyLarge)
+                            innerTextField()
+                        }
+                    },
+                )
+            } else {
+                GlasmioAlertTextField(
+                    value = inputText,
+                    onValueChange = { inputText = it },
+                    placeholder = label,
+                )
+            }
         }
     }
 }

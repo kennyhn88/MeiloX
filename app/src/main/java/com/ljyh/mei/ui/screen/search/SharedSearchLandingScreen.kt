@@ -42,9 +42,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
@@ -62,6 +64,7 @@ import io.github.neoruaa.glasmio.ui.GlasmioButton
 import io.github.neoruaa.glasmio.glass.GlassSurfaceStyle
 import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import io.github.neoruaa.glasmio.ui.GlasmioSearchBar
 import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
 import io.github.neoruaa.glasmio.scaffold.GlasmioHeaderAction
 import io.github.neoruaa.glasmio.core.IosTypography
@@ -91,6 +94,16 @@ private data class SearchCategory(
 )
 
 private val searchCategories = listOf(
+    SearchCategory(R.string.search_category_chinese, "国语流行", SfSymbol.MusicNote, Color(0xFFE64C8B), Color(0xFFFF8BAD)),
+    SearchCategory(R.string.search_category_korean, "K-Pop", SfSymbol.Sparkles, Color(0xFFE6509B), Color(0xFFFF82B8)),
+    SearchCategory(R.string.search_category_western, "国际流行", SfSymbol.MusicNote, Color(0xFF6B58D7), Color(0xFFB16FE8)),
+    SearchCategory(R.string.search_category_cantonese, "粤语流行", SfSymbol.Waveform, Color(0xFFDB5577), Color(0xFFFFA16A)),
+    SearchCategory(R.string.search_category_rap, "嘻哈/说唱", SfSymbol.Microphone, Color(0xFF4C6DD6), Color(0xFF718DE8)),
+    SearchCategory(R.string.search_category_pop, "Apple Music 独家", SfSymbol.StarFilled, Color(0xFF262626), Color(0xFF575757)),
+    SearchCategory(R.string.search_category_chinese, "C-Pop", SfSymbol.MusicNote, Color(0xFFE94D75), Color(0xFFFF9569)),
+    SearchCategory(R.string.search_category_rnb_soul, "R&B", SfSymbol.MusicNote, Color(0xFF7954C8), Color(0xFFAA68D1)),
+    SearchCategory(R.string.search_category_relax, "睡觉", SfSymbol.Waveform, Color(0xFF38205D), Color(0xFF7444A5)),
+    SearchCategory(R.string.search_category_pop, "瞩目之星", SfSymbol.StarFilled, Color(0xFFED145B), Color(0xFFFF4C79)),
     SearchCategory(R.string.search_category_rankings, "排行榜", SfSymbol.MusicNoteList, Color(0xFF5B5CE2), Color(0xFF9A6BFF)),
     SearchCategory(R.string.search_category_podcasts, null, SfSymbol.RadioWaves, Color(0xFFDB4B83), Color(0xFFFF8B6A), opensPodcasts = true),
     SearchCategory(R.string.search_category_chinese, "华语", SfSymbol.MusicNote, Color(0xFF158CBA), Color(0xFF45D6C6)),
@@ -113,6 +126,46 @@ private val searchCategories = listOf(
     SearchCategory(R.string.search_category_night, "夜晚", SfSymbol.Clock, Color(0xFF24243E), Color(0xFF5D5D9B)),
 )
 
+private data class AppleMusicBrowseCategoryLabel(val title: String, val aliases: Set<String>)
+
+private val appleMusicBrowseCategoryLabels = listOf(
+    AppleMusicBrowseCategoryLabel("国语流行", setOf("国语流行", "华语", "华语流行", "Chinese Pop", "Mandopop", "Mandarin Pop")),
+    AppleMusicBrowseCategoryLabel("K-Pop", setOf("K-Pop")),
+    AppleMusicBrowseCategoryLabel("国际流行", setOf("国际流行", "欧美", "西洋流行", "International Pop", "International", "Western Pop")),
+    AppleMusicBrowseCategoryLabel("粤语流行", setOf("粤语", "粤语流行", "Cantopop", "Cantonese Pop", "Cantonese")),
+    AppleMusicBrowseCategoryLabel("嘻哈/说唱", setOf("嘻哈", "说唱", "嘻哈/说唱", "Hip-Hop/Rap", "Hip-Hop & Rap", "Hip Hop/Rap")),
+    AppleMusicBrowseCategoryLabel("Apple Music 独家", setOf("Apple Music 独家", "Apple Music独家", "Apple Music Exclusives", "Apple Music Exclusive")),
+    AppleMusicBrowseCategoryLabel("C-Pop", setOf("C-Pop")),
+    AppleMusicBrowseCategoryLabel("R&B", setOf("R&B", "R&B/Soul")),
+    AppleMusicBrowseCategoryLabel("睡觉", setOf("睡觉", "睡眠", "Sleep", "Sleep Sounds")),
+    AppleMusicBrowseCategoryLabel("瞩目之星", setOf("瞩目之星", "瞩目艺人", "Artists to Watch", "Artist Spotlight", "New Artists")),
+)
+
+private fun normalizedSearchCategoryTitle(title: String): String = title.trim().lowercase()
+    .replace(" ", "").replace("（", "(").replace("）", ")").replace("／", "/")
+
+private fun AppleMusicBrowseCategoryLabel.matches(title: String): Boolean {
+    val normalized = normalizedSearchCategoryTitle(title)
+    return aliases.any { normalizedSearchCategoryTitle(it) == normalized }
+}
+
+private fun orderedAppleMusicBrowseCategories(categories: List<SearchBrowseCategory>): List<SearchBrowseCategory> {
+    val used = mutableSetOf<Int>()
+    val ordered = mutableListOf<SearchBrowseCategory>()
+    appleMusicBrowseCategoryLabels.forEach { label ->
+        val index = categories.indices.firstOrNull { it !in used && label.matches(categories[it].title) }
+        if (index != null) {
+            used += index
+            ordered += categories[index]
+        }
+    }
+    categories.forEachIndexed { index, category -> if (index !in used) ordered += category }
+    return ordered
+}
+
+private fun appleMusicBrowseCategoryTitle(category: SearchBrowseCategory): String? =
+    appleMusicBrowseCategoryLabels.firstOrNull { it.matches(category.title) }?.title
+
 @Composable
 fun SharedSearchLandingScreen(
     viewModel: SearchDiscoveryViewModel = hiltViewModel(),
@@ -124,14 +177,20 @@ fun SharedSearchLandingScreen(
     val navController = LocalNavController.current
     val bottomPaddingValues = LocalPlayerAwareWindowInsets.current.asPaddingValues()
     val podcastsEnabled by rememberPreference(PodcastsEnabledKey, true)
-    val categories = state.discovery?.categories.orEmpty().filterNot { it.kind == "podcasts" && !podcastsEnabled }
+    val sourceCategories = state.discovery?.categories.orEmpty().filterNot { it.kind == "podcasts" && !podcastsEnabled }
+    val categories = remember(providerId, sourceCategories) {
+        if (providerId == "applemusic") orderedAppleMusicBrowseCategories(sourceCategories) else sourceCategories
+    }
     val categoryStyles = searchCategories
     val colors = LocalGlassColors.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
     val historyJson by rememberPreference(SearchHistoryKey, "")
     val history = remember(historyJson) { decodeSearchHistory(historyJson) }
     var showAllHistory by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    var searchActive by remember { mutableStateOf(false) }
 
     val isLandscape = rememberDeviceInfo().isLandscape
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -140,7 +199,8 @@ fun SharedSearchLandingScreen(
             ((maxWidth - 32.dp + categorySpacing) / (164.dp + categorySpacing)).toInt().coerceIn(2, 5)
         } else 2
         MeiloXPinnedListPage(
-            title = stringResource(R.string.app_tab_search),
+            title = if (providerId == "applemusic") "" else stringResource(R.string.app_tab_search),
+            showsLargeTitle = providerId != "applemusic",
             bottomPadding = 0.dp,
             bottomPaddingValues = bottomPaddingValues,
             horizontalContentPadding = 0.dp,
@@ -148,6 +208,146 @@ fun SharedSearchLandingScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             actions = { listOfNotNull(sourceAction?.invoke()) },
         ) {
+            item(key = "search-input") {
+                GlasmioSearchBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    active = searchActive,
+                    onActiveChange = { searchActive = it },
+                    onClose = {
+                        searchQuery = TextFieldValue()
+                        searchActive = false
+                        focus.clearFocus()
+                    },
+                    placeholder = if (providerId == "applemusic") "艺人、歌曲、歌词以及更多…"
+                        else stringResource(R.string.search_bar_search),
+                    closeContentDescription = stringResource(R.string.cancel),
+                    onSearch = { input ->
+                        val keyword = input.trim()
+                        if (keyword.isNotEmpty()) {
+                            searchQuery = TextFieldValue(keyword)
+                            searchActive = false
+                            focus.clearFocus()
+                            Screen.SearchResult.navigate(navController) {
+                                addPath(Uri.encode(keyword))
+                                addPath(SearchType.Song.type.toString())
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                )
+            }
+            if (categories.isNotEmpty() || state.loading || state.error) {
+                if (providerId != "applemusic") item(key = "categories-title") {
+                    Text(
+                        text = stringResource(R.string.search_browse_categories),
+                        style = IosTypography.title2,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.content,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+                if (categories.isNotEmpty()) {
+                    items(
+                        categories.chunked(categoryColumns),
+                        key = { row -> row.joinToString("-") { it.id } },
+                    ) { row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(categorySpacing),
+                        ) {
+                        row.forEach { category ->
+                                val appleMusicTitle = if (providerId == "applemusic") {
+                                    appleMusicBrowseCategoryTitle(category)
+                                } else null
+                                val matchingStyle = categoryStyles.firstOrNull {
+                                    it.label == (appleMusicTitle ?: category.title) || it.opensPodcasts && category.kind == "podcasts"
+                                }
+                                val categoryStyle = matchingStyle ?: categoryStyles[
+                                    categories.indexOf(category).coerceAtLeast(0) % categoryStyles.size
+                                ]
+                                val title = appleMusicTitle ?: matchingStyle?.let { stringResource(it.titleRes) } ?: category.title
+                                SearchCategoryCard(
+                                    category = categoryStyle,
+                                    title = title,
+                                    modifier = Modifier.weight(1f),
+                                    landscape = isLandscape,
+                                    onClick = {
+                                        if (category.kind == "podcasts") {
+                                            Screen.Podcasts.navigate(navController) {
+                                                addQuery("providerId", Uri.encode(providerId))
+                                            }
+                                        } else {
+                                            Screen.PlaylistCategory.navigate(navController) {
+                                                addPath(Uri.encode(category.id))
+                                                addPath(Uri.encode(title))
+                                                addQuery("providerId", Uri.encode(providerId))
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                            repeat(categoryColumns - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+                if (state.loading && categories.isEmpty()) {
+                    item(key = "loading") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 32.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                }
+                if (state.error) {
+                    item(key = "error") {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.load_failed),
+                                style = IosTypography.body,
+                                color = colors.secondaryContent,
+                            )
+                            GlasmioButton(
+                                onClick = viewModel::refresh,
+                                modifier = Modifier.padding(top = 8.dp),
+                            ) {
+                                Text(stringResource(R.string.retry))
+                            }
+                        }
+                    }
+                }
+            }
+            state.discovery?.takeIf { it.recommendations.isNotEmpty() }?.let { discovery ->
+                item(key = "popular-title") {
+                    Text(
+                        text = if (providerId == "applemusic") "Apple Music 精选" else stringResource(R.string.search_popular_recommendations),
+                        style = IosTypography.title2,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.content,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+                item(key = "recommendations") {
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth().glasmioHorizontalEdgeToEdge().swipeBackExcluded(),
+                        contentPadding = glasmioHorizontalContentPadding(PaddingValues(horizontal = HomeRowHorizontalPadding)),
+                        horizontalArrangement = Arrangement.spacedBy(homeCardSpacing(isLandscape)),
+                    ) {
+                        items(discovery.recommendations, key = SearchRecommendation::id) { playlist ->
+                            SearchRecommendationCard(playlist, cardSize = homePlaylistCardSize(isLandscape)) {
+                                com.ljyh.mei.ui.screen.source.navigateSourceContent(navController, playlist.ref)
+                            }
+                        }
+                    }
+                }
+            }
             if (history.isNotEmpty()) {
                 item(key = "search-history") {
                     SearchHistorySection(
@@ -163,104 +363,6 @@ fun SharedSearchLandingScreen(
                         onRemove = { query -> scope.launch { context.removeSearchHistory(query) } },
                         onClear = { scope.launch { context.clearSearchHistory() } },
                     )
-                }
-            }
-            item(key = "popular-title") {
-                Text(
-                    text = stringResource(R.string.search_popular_recommendations),
-                    style = IosTypography.title2,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.content,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            }
-            if (state.loading && state.discovery == null) {
-                item(key = "loading") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 32.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator()
-                    }
-                }
-            }
-            if (state.error) {
-                item(key = "error") {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.load_failed),
-                            style = IosTypography.body,
-                            color = colors.secondaryContent,
-                        )
-                        GlasmioButton(
-                            onClick = viewModel::refresh,
-                            modifier = Modifier.padding(top = 8.dp),
-                        ) {
-                            Text(stringResource(R.string.retry))
-                        }
-                    }
-                }
-            }
-            state.discovery?.let { discovery ->
-                item(key = "recommendations") {
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth().glasmioHorizontalEdgeToEdge().swipeBackExcluded(),
-                        contentPadding = glasmioHorizontalContentPadding(PaddingValues(horizontal = HomeRowHorizontalPadding)),
-                        horizontalArrangement = Arrangement.spacedBy(homeCardSpacing(isLandscape)),
-                    ) {
-                        items(discovery.recommendations, key = SearchRecommendation::id) { playlist ->
-                            SearchRecommendationCard(playlist, cardSize = homePlaylistCardSize(isLandscape)) {
-                                com.ljyh.mei.ui.screen.source.navigateSourceContent(navController, playlist.ref)
-                            }
-                        }
-                    }
-                }
-            }
-            item(key = "categories-title") {
-                Text(
-                    text = stringResource(R.string.search_browse_categories),
-                    style = IosTypography.title2,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.content,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-            }
-            items(
-                categories.chunked(categoryColumns),
-                key = { row -> row.joinToString("-") { it.id } },
-            ) { row ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(categorySpacing),
-                ) {
-                    row.forEach { category ->
-                        val matchingStyle = categoryStyles.firstOrNull { it.label == category.title || it.opensPodcasts && category.kind == "podcasts" }
-                        val categoryStyle = matchingStyle ?: categoryStyles[categories.indexOf(category).coerceAtLeast(0) % categoryStyles.size]
-                        val title = matchingStyle?.let { stringResource(it.titleRes) } ?: category.title
-                        SearchCategoryCard(
-                            category = categoryStyle,
-                            title = title,
-                            modifier = Modifier.weight(1f),
-                            landscape = isLandscape,
-                            onClick = {
-                                if (category.kind == "podcasts") {
-                                    Screen.Podcasts.navigate(navController) { addQuery("providerId", Uri.encode(providerId)) }
-                                } else {
-                                    Screen.PlaylistCategory.navigate(navController) {
-                                        addPath(Uri.encode(category.id))
-                                        addPath(Uri.encode(title))
-                                        addQuery("providerId", Uri.encode(providerId))
-                                    }
-                                }
-                            },
-                        )
-                    }
-                    repeat(categoryColumns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -347,10 +449,11 @@ private fun SearchCategoryCard(
     landscape: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val tileCorner = ContinuousRoundedRectangle(7.dp)
     Box(
         modifier = modifier
-            .aspectRatio(if (landscape) 16f / 9f else 1.55f)
-            .clip(ContinuousRoundedRectangle(14.dp))
+            .aspectRatio(16f / 9f)
+            .clip(tileCorner)
             .background(Brush.linearGradient(listOf(category.startColor, category.endColor)))
             .clickable(onClick = onClick),
     ) {

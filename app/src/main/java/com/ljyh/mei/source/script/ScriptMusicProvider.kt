@@ -56,7 +56,7 @@ internal class ScriptMusicProvider(
     AccountScopedLikeCapability, AccountScopedFeatureCapability, SourceCoreEffectCapability, BatchLikeCapability, BatchCatalogCapability,
     CatalogIndexCapability, OriginalTrackPlaybackCapability {
     override val id = manifest.providerId
-    override val instanceId = ProviderInstanceId("script:${manifest.id}:default")
+    override val instanceId = ProviderInstanceId.scriptDefault(manifest.id)
     override val displayName = manifest.name
     override val version = "${manifest.version}+$configurationVersion"
     override val capabilities = manifest.sourceCapabilities
@@ -797,11 +797,8 @@ internal class ScriptMusicProvider(
             .also { lxCapabilities = it }
     }
 
-    override fun supportsOriginalTrack(ref: TrackRef): Boolean = originalTrackPlaybackOnly && when (ref.providerId) {
-        ProviderIds.NETEASE -> ref.trackId.toLongOrNull()?.let { it > 0 } == true
-        "qqmusic" -> ref.trackId.length <= 80 && ref.trackId.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }
-        else -> false
-    }
+    override fun supportsOriginalTrack(ref: TrackRef): Boolean =
+        originalTrackPlaybackOnly && LxPlaybackCatalog.supportsOriginalTrack(ref)
 
     override suspend fun resolveOriginalTrack(
         track: Track,
@@ -816,7 +813,10 @@ internal class ScriptMusicProvider(
             else -> listOf("flac24bit", "flac", "320k", "128k")
         }
         val capabilities = lxPlaybackQualities()
-        val origin = if (track.ref.providerId == ProviderIds.NETEASE) "wy" else "tx"
+        val origin = when (track.ref.providerId) {
+            ProviderIds.NETEASE, ProviderIds.APPLE_MUSIC -> "wy"
+            else -> "tx"
+        }
         val attemptedUrls = mutableSetOf<String>()
         var failure: SourceException? = null
         for (platform in capabilities.keys.sortedBy { it != origin }) {

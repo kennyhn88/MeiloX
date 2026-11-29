@@ -110,6 +110,7 @@ val AndroidIdKey = stringPreferencesKey("androidId")
 
 // 原图封面
 val OriginalCoverKey = booleanPreferencesKey("originalCover")
+val MotionArtworkKey = booleanPreferencesKey("motionArtwork")
 val ProgressBarStyleKey = stringPreferencesKey("progressBarStyle")
 
 val MeshFlowSpeedKey = floatPreferencesKey("meshFlowSpeed")

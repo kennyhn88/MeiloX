@@ -321,6 +321,7 @@ internal fun NarrowLandscapePlayer(
                     lyricsVisible = showLyrics, queueVisible = showQueue,
                     onLyricClick = { onPageSelected(if (showLyrics) AppleMusicPlayerPage.Artwork else AppleMusicPlayerPage.Lyrics) },
                     onPlaylistClick = { onPageSelected(if (showQueue) AppleMusicPlayerPage.Artwork else AppleMusicPlayerPage.Queue) },
+                    onOutputClick = overlay::showAudioOutput,
                     onSleepTimerClick = overlay::showSleepTimer,
                     onAddToPlaylistClick = { metadata?.let { overlay.showAddToPlaylist(it) } },
                     onDownloadClick = { overlay.handleMoreAction(MoreAction.DOWNLOAD) },

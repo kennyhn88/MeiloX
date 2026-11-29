@@ -24,6 +24,14 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 internal object LxPlaybackCatalog {
     val platforms = setOf("wy", "tx", "kw", "kg", "mg")
     private val tiers = listOf("128k", "320k", "flac", "flac24bit")
+    private val safeOpaqueTrackId = Regex("[A-Za-z0-9]{1,80}")
+
+    internal fun supportsOriginalTrack(ref: TrackRef): Boolean = when (ref.providerId) {
+        ProviderIds.NETEASE -> ref.trackId.toLongOrNull()?.let { it > 0 } == true
+        "qqmusic", ProviderIds.APPLE_MUSIC -> safeOpaqueTrackId.matches(ref.trackId)
+        else -> false
+    }
+
     private val transport by lazy {
         ScriptNetworkPolicy(listOf("interface.music.163.com", "c.y.qq.com", "u.y.qq.com", "search.kuwo.cn",
             "songsearch.kugou.com", "c.musicapp.migu.cn"), strictRedirects = true)
@@ -41,7 +49,7 @@ internal object LxPlaybackCatalog {
                 if (track.ref.trackId.toLongOrNull()?.let { it > 0 } != true) return emptyList()
                 return listOf(metadata(track, platform, track.ref.trackId))
             }
-            if (track.ref.providerId != "qqmusic") return emptyList()
+            if (track.ref.providerId !in setOf("qqmusic", ProviderIds.APPLE_MUSIC)) return emptyList()
         }
         val key = track to platform
         return locks[(key.hashCode() and Int.MAX_VALUE) % locks.size].withLock {
@@ -170,7 +178,7 @@ internal object LxPlaybackCatalog {
             }
             if (id.isBlank() || title.isBlank() || durationMs !in 1..86_400_000) return@mapNotNull null
             val candidate = Track(TrackRef(platform, id), title, artists.map(String::trim).filter(String::isNotBlank).map(::SourceArtist),
-                SourceAlbum(album), durationMs = durationMs, version = version)
+                SourceAlbum(album), durationMs = durationMs, version = version, explicitKnown = false)
             candidate to row
         }
         val selected = matcher.automatic(matcher.rank(origin, candidates.map { it.first }))?.track ?: return null

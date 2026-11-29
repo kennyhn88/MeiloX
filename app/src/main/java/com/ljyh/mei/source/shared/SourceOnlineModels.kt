@@ -83,6 +83,17 @@ data class OnlinePodcastProgram(
     ).toMediaMetadata().copy(isPodcast = true)
 }
 data class OnlinePodcastHome(val categories: List<OnlinePodcastCategory>, val featured: List<OnlinePodcast>, val personalized: List<OnlinePodcast>)
+data class OnlineRadioStation(
+    val id: String,
+    val contentType: String,
+    val resourceId: String,
+    val title: String,
+    val subtitle: String,
+    val artworkUrl: String?,
+    val editorialNote: String?,
+    val isLive: Boolean,
+)
+data class OnlineRadioSection(val id: String, val title: String, val stations: List<OnlineRadioStation>)
 data class OnlinePodcastPage(val podcasts: List<OnlinePodcast>, val hasMore: Boolean, val totalCount: Int, val fetchedCount: Int = podcasts.size)
 data class OnlinePodcastProgramPage(val programs: List<OnlinePodcastProgram>, val hasMore: Boolean, val totalCount: Int, val fetchedCount: Int = programs.size)
 data class OnlinePodcastDetail(val podcast: OnlinePodcast, val programs: List<OnlinePodcastProgram>, val hasMore: Boolean, val totalCount: Int, val nextOffset: Int = programs.size)

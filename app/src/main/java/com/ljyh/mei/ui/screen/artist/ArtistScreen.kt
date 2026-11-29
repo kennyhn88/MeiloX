@@ -1,5 +1,7 @@
 package com.ljyh.mei.ui.screen.artist
 
+import android.graphics.Matrix
+import android.view.TextureView
 import com.ljyh.mei.ui.component.item.trackPressViewport
 import com.ljyh.mei.ui.component.home.homeArtworkBorder
 import com.ljyh.mei.ui.component.item.FixedCardCaption
@@ -72,6 +74,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onLayoutRectChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -93,6 +96,10 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Precision
 import coil3.size.Scale
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCanvasBackdrop
 import com.kyant.capsule.ContinuousRoundedRectangle
 import com.kyant.shapes.Capsule
@@ -140,6 +147,7 @@ internal fun ArtistDetailPageLayout(
     title: String,
     background: CoverBackground,
     coverUrl: String,
+    motionVideoUrl: String? = null,
     scrollState: androidx.compose.foundation.lazy.LazyListState,
     landscape: Boolean,
     popularSongsHeightPx: Int,
@@ -170,7 +178,7 @@ internal fun ArtistDetailPageLayout(
         val latestMinimumWidth = latestArtworkHeight + DetailPageHorizontalPadding * 2 + 16.dp + latestTextWidth
         val latestPaneWidth = maxOf(maxWidth * 0.31f, latestMinimumWidth.coerceAtMost(maxWidth * 0.55f))
         val popularViewportWidth = if (latestRelease != null) maxWidth - latestPaneWidth else maxWidth
-        val showPortraitCover = !landscape && coverUrl.isNotBlank() && !isArtistUnavailable
+        val showPortraitCover = !landscape && (coverUrl.isNotBlank() || motionVideoUrl != null) && !isArtistUnavailable
         var viewportTop by remember { mutableIntStateOf(0) }
         var headerTop by remember { mutableIntStateOf(0) }
             MeiloXPinnedPage(
@@ -214,6 +222,8 @@ internal fun ArtistDetailPageLayout(
                         ) {
                             ArtistPortraitCover(
                                 cover = coverUrl,
+                                motionVideoUrl = motionVideoUrl,
+                                isVisible = scrollState.firstVisibleItemIndex == 0,
                                 modifier = Modifier.graphicsLayer {
                                     val offset = (headerTop - viewportTop).toFloat()
                                     alpha = if (scrollState.firstVisibleItemIndex == 0) 1f else 0f
@@ -375,13 +385,9 @@ private fun ArtistUnavailableState(
 // ─── Artist Hero ─────────────────────────────────────────────────────────────
 
 @Composable
-private fun ArtistPortraitCover(cover: String, modifier: Modifier) {
-    AsyncImage(
-        model = cover,
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        modifier = Modifier.fillMaxWidth().aspectRatio(1f)
-            .then(modifier)
+private fun ArtistPortraitCover(cover: String, motionVideoUrl: String?, isVisible: Boolean, modifier: Modifier) {
+    Box(
+        Modifier.fillMaxWidth().aspectRatio(1f).then(modifier)
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
@@ -396,7 +402,71 @@ private fun ArtistPortraitCover(cover: String, modifier: Modifier) {
                     blendMode = BlendMode.DstIn,
                 )
             },
+    ) {
+        if (cover.isNotBlank()) AsyncImage(
+            model = cover,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        motionVideoUrl?.let { ArtistMotionVideoPreview(it, isVisible, Modifier.fillMaxSize()) }
+    }
+}
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+private fun ArtistMotionVideoPreview(url: String, isVisible: Boolean, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val player = remember(context, url) {
+        ExoPlayer.Builder(context.applicationContext).build().apply {
+            volume = 0f
+            repeatMode = Player.REPEAT_MODE_ONE
+            setMediaItem(MediaItem.fromUri(url))
+            prepare()
+        }
+    }
+    var firstFrame by remember(url) { mutableStateOf(false) }
+    var failed by remember(url) { mutableStateOf(false) }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() { firstFrame = true }
+            override fun onPlayerError(error: PlaybackException) {
+                failed = true
+                firstFrame = false
+                player.pause()
+            }
+        }
+        player.addListener(listener)
+        onDispose {
+            player.removeListener(listener)
+            player.release()
+        }
+    }
+    LaunchedEffect(player, isVisible, failed) {
+        if (isVisible && !failed) player.play() else player.pause()
+    }
+    AndroidView(
+        factory = { viewContext ->
+            TextureView(viewContext).apply {
+                setOpaque(false)
+                addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+                    applyArtistVideoCenterCrop(view as TextureView, player.videoSize)
+                }
+                player.setVideoTextureView(this)
+            }
+        },
+        modifier = modifier.graphicsLayer { alpha = if (firstFrame && !failed) 1f else 0f },
+        update = { view -> applyArtistVideoCenterCrop(view, player.videoSize) },
     )
+}
+
+private fun applyArtistVideoCenterCrop(view: TextureView, videoSize: androidx.media3.common.VideoSize) {
+    if (view.width <= 0 || view.height <= 0 || videoSize.width <= 0 || videoSize.height <= 0) return
+    val videoRatio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+    val viewRatio = view.width.toFloat() / view.height
+    val scaleX = if (videoRatio > viewRatio) videoRatio / viewRatio else 1f
+    val scaleY = if (videoRatio < viewRatio) viewRatio / videoRatio else 1f
+    view.setTransform(Matrix().apply { setScale(scaleX, scaleY, view.width / 2f, view.height / 2f) })
 }
 
 @Composable

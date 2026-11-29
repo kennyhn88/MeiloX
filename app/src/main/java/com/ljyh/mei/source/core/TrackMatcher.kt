@@ -27,7 +27,7 @@ class TrackMatcher {
             version.any { it !in SAFE_ALTERNATE_VERSIONS }) return null
         val matches = candidates.distinctBy(Track::ref).filter { candidate ->
             val candidateVersion = versions(candidate)
-            candidate.ref != origin.ref && origin.explicit == candidate.explicit &&
+            candidate.ref != origin.ref && !(origin.explicitKnown && candidate.explicitKnown && origin.explicit != candidate.explicit) &&
                 candidateVersion != version && candidateVersion.all { it in SAFE_ALTERNATE_VERSIONS } &&
                 alternateTitle(candidate.title) == title && artistNames(candidate) == artists &&
                 candidate.durationMs > 0 &&
@@ -44,7 +44,8 @@ class TrackMatcher {
     )
 
     private fun score(origin: Track, candidate: Track): MatchCandidate? {
-        if (origin.explicit != candidate.explicit || versions(origin) != versions(candidate)) return null
+        if (origin.explicitKnown && candidate.explicitKnown && origin.explicit != candidate.explicit ||
+            versions(origin) != versions(candidate)) return null
         val originIsrc = validIsrc(origin.isrc)
         val candidateIsrc = validIsrc(candidate.isrc)
         if (!originIsrc.isNullOrBlank() && !candidateIsrc.isNullOrBlank()) {

@@ -63,6 +63,13 @@ fun String.size1600():String{
     return "$this?param=1600y1600"
 }
 
+/** Requests Apple's largest common square artwork variant without touching signed non-Apple URLs. */
+fun String.fullResolutionCover(): String = when {
+    isAppleArtwork() -> replace(Regex("\\d{2,5}x\\d{2,5}(?=bb\\.)", RegexOption.IGNORE_CASE), "3000x3000")
+    isNeteaseArtwork() -> size1600()
+    else -> this
+}
+
 class CoilImageLoader {
     companion object {
         suspend fun loadImageDrawable(context: Context, imageUrl: String): ImageBitmap? =
@@ -132,4 +139,9 @@ object ImageUtils {
 private fun String.isNeteaseArtwork(): Boolean {
     val host = runCatching { java.net.URI(this).host }.getOrNull() ?: return false
     return host.equals("music.126.net", ignoreCase = true) || host.endsWith(".music.126.net", ignoreCase = true)
+}
+
+private fun String.isAppleArtwork(): Boolean {
+    val host = runCatching { java.net.URI(this).host }.getOrNull() ?: return false
+    return host.equals("mzstatic.com", ignoreCase = true) || host.endsWith(".mzstatic.com", ignoreCase = true)
 }

@@ -3,6 +3,7 @@ package com.ljyh.mei.ui.screen.source
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.gson.Gson
+import com.google.gson.JsonObject
 import java.security.MessageDigest
 import com.ljyh.mei.playback.queue.Queue
 import com.ljyh.mei.playback.queue.SourceContentQueue
@@ -25,7 +26,9 @@ import com.ljyh.mei.source.script.InstalledPlugin
 import com.ljyh.mei.source.script.SourceCatalogInvalidatedException
 import com.ljyh.mei.data.model.room.SourceTrackSearchIndex
 import com.ljyh.mei.di.dao.SourceTrackSearchIndexDao
+import com.ljyh.mei.di.repository.HistoryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -72,6 +75,14 @@ internal data class SourceDetailTracks(
     val requiresRevalidation: Boolean = false,
 )
 
+internal data class RecentPlayedAlbum(
+    val key: String,
+    val providerId: String,
+    val title: String,
+    val artists: List<String>,
+    val artworkUrl: String,
+)
+
 data class SourceContentState(
     val providerId: String = "",
     val providerVersion: String = "",
@@ -98,6 +109,7 @@ data class SourceContentState(
     val albumsLoading: Boolean = false,
     val albumsError: SourceErrorCode? = null,
     val artistLogo: AppleArtistLogo? = null,
+    val artistMotionVideoUrl: String? = null,
     val likedPlaylist: SourcePlaylist? = null,
 )
 
@@ -113,12 +125,14 @@ class SourceContentViewModel internal constructor(
     private val homeCache: SourceHomeFeedCache? = null,
     private val searchIndexDao: SourceTrackSearchIndexDao? = null,
     private val artistLogos: AppleArtistLogoResolver? = null,
+    private val pluginConfiguration: (String) -> Map<String, String> = { emptyMap() },
+    private val historyRepository: HistoryRepository? = null,
 ) : ViewModel() {
     @Inject constructor(router: SourceRouter, preferences: SourcePreferences, registry: ProviderRegistry,
         plugins: ScriptPluginManager, features: SourceFeatureClient, homeCache: SourceHomeFeedCache,
-        searchIndexDao: SourceTrackSearchIndexDao, artistLogos: AppleArtistLogoResolver) :
+        searchIndexDao: SourceTrackSearchIndexDao, artistLogos: AppleArtistLogoResolver, historyRepository: HistoryRepository) :
         this(router, preferences, registry, plugins.installed, { id, values -> plugins.configure(id, values); Unit },
-            features, homeCache, searchIndexDao, artistLogos)
+            features, homeCache, searchIndexDao, artistLogos, plugins::configuration, historyRepository)
     val providers = registry.providers
     val contentRevision = router.contentRevision
     val selectedProviderId = preferences.settings.map { it.preferredBrowseProvider }
@@ -139,6 +153,7 @@ class SourceContentViewModel internal constructor(
     private var pagination: Job? = null
     private var albumPagination: Job? = null
     private var artistLogoJob: Job? = null
+    private var artistMotionVideoJob: Job? = null
     private var artistSearchJob: Job? = null
     private var artistSearchPage: Job? = null
     private var artistSearchSelection: Triple<ArtistRef, Boolean, String>? = null
@@ -261,6 +276,8 @@ class SourceContentViewModel internal constructor(
         albumPagination?.cancel()
         artistLogoJob?.cancel()
         artistLogoJob = null
+        artistMotionVideoJob?.cancel()
+        artistMotionVideoJob = null
         artistSearchJob?.cancel()
         seenPages.clear()
         seenCursors.clear()
@@ -302,9 +319,49 @@ class SourceContentViewModel internal constructor(
 
     fun selectProvider(id: String) { viewModelScope.launch { preferences.update { it.copy(preferredBrowseProvider = id) } } }
     fun dismissMessage() { mutableMessage.value = null }
+
+    internal fun recentPlayedAlbums(providerId: String): Flow<List<RecentPlayedAlbum>> {
+        val sourceId = providerId.trim()
+        if (sourceId.isBlank()) return flowOf(emptyList())
+        return historyRepository?.getHistoryStream()?.map { history ->
+            val albums = linkedMapOf<String, RecentPlayedAlbum>()
+            history.asSequence()
+                .filter { it.song.providerId == sourceId && it.song.album.isNotBlank() }
+                .sortedByDescending { it.playedAt }
+                .forEach { item ->
+                    val title = item.song.album.trim()
+                    val artists = item.song.artist.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                    val key = listOf(sourceId, recentAlbumNameKey(title), recentAlbumNameKey(artists.firstOrNull().orEmpty()))
+                        .joinToString(":")
+                    albums.putIfAbsent(key, RecentPlayedAlbum(key, sourceId, title, artists, item.song.cover))
+                }
+            albums.values.take(12)
+        } ?: flowOf(emptyList())
+    }
+
+    internal suspend fun resolveRecentAlbum(album: RecentPlayedAlbum): AlbumRef? {
+        val query = listOf(album.title, album.artists.firstOrNull().orEmpty())
+            .filter(String::isNotBlank).joinToString(" ")
+        val results = router.search(album.providerId, query, ContentType.ALBUM, PageRequest(0, 25))
+            .items.filterIsInstance<SourceItem.AlbumItem>().map { it.album }
+        val titleKey = recentAlbumNameKey(album.title)
+        val exactTitle = results.filter { recentAlbumNameKey(it.title) == titleKey }
+        val requestedArtists = album.artists.map(::recentAlbumNameKey).filter(String::isNotBlank).toSet()
+        val artistMatch = exactTitle.firstOrNull { candidate ->
+            candidate.artists.any { recentAlbumNameKey(it.name) in requestedArtists }
+        }
+        return artistMatch?.ref ?: exactTitle.singleOrNull()?.ref
+    }
+
     fun provider(id: String = state.value.providerId): MusicProvider? = registry.provider(id)
     fun pluginId(id: String = state.value.providerId): String? = installedPlugins.value
         .firstOrNull { it.manifest.providerId == id }?.manifest?.id
+
+    fun publicPluginConfiguration(id: String): Map<String, String> {
+        val manifest = installedPlugins.value.firstOrNull { it.manifest.id == id }?.manifest ?: return emptyMap()
+        val publicKeys = manifest.config.filterNot { it.secret }.map { it.key }.toSet()
+        return pluginConfiguration(id).filterKeys { it in publicKeys }
+    }
 
     fun loadMore() = loadMore(DEFAULT_PAGE_SIZE)
 
@@ -532,7 +589,7 @@ class SourceContentViewModel internal constructor(
             val updated = if (requested is SourceContentRequest.Detail && requested.ref is ArtistRef) progressed.copy(
                 sections = latest.sections, albumsHasMore = latest.albumsHasMore, albumsNextCursor = latest.albumsNextCursor,
                 albumsNextOffset = latest.albumsNextOffset, albumsLoading = latest.albumsLoading, albumsError = latest.albumsError,
-                artistLogo = latest.artistLogo,
+                artistLogo = latest.artistLogo, artistMotionVideoUrl = latest.artistMotionVideoUrl,
             ) else progressed
             val published = updated.copy(providerId = id, loading = false, error = null, cachedSnapshot = false,
                 hasSnapshotContent = requested.canCacheSnapshot(), nextOffset = page.offset + received)
@@ -606,6 +663,23 @@ class SourceContentViewModel internal constructor(
                 request.value == requested && displayedRequest == requested && displayedProvider === provider
             ) {
                 mutableState.update { it.copy(artistLogo = logo) }
+            }
+        }
+        if (ref.providerId == "applemusic") {
+            artistMotionVideoJob?.cancel()
+            artistMotionVideoJob = viewModelScope.launch {
+                val preview = try {
+                    resolver.resolveMotionVideoPreview(ref, artist, tracks, nameHint = router.artistNameHint(ref))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+                if (sameOwner(provider, snapshot) && token == generation &&
+                    request.value == requested && displayedRequest == requested && displayedProvider === provider
+                ) {
+                    mutableState.update { it.copy(artistMotionVideoUrl = preview) }
+                }
             }
         }
     }
@@ -1245,7 +1319,7 @@ class SourceContentViewModel internal constructor(
         }
         mutate(ref.providerId, { _: Unit -> onReordered() }) { owner, revision -> router.reorderTracks(ref, tracks, revision, owner) }
     }
-    fun login(providerId: String, action: String) {
+    fun login(providerId: String, action: String, token: String? = null) {
         if (mutableBusy.value) return
         val requested = request.value
         val owner = registry.provider(providerId) ?: run { mutableMessage.value = SourceErrorCode.MISSING_PROVIDER; return }
@@ -1256,7 +1330,8 @@ class SourceContentViewModel internal constructor(
                 val bound = (features ?: throw SourceException(SourceErrorCode.UNSUPPORTED))
                     .bind(providerId, "source-login:${java.util.UUID.randomUUID()}")
                 if (registry.provider(providerId) !== owner) throw CancellationException("Source changed while opening login")
-                bound.login(action)
+                val parameters = JsonObject().apply { token?.trim()?.takeIf(String::isNotEmpty)?.let { addProperty("token", it) } }
+                bound.login(action, parameters)
                 preferences.update { settings ->
                     settings.copy(fallbackOrder = (settings.fallbackOrder + registry.playable().map { it.instanceId.value }).distinct())
                 }
@@ -1384,6 +1459,7 @@ private fun SourceErrorCode.isSnapshotTransportFailure(): Boolean =
 private fun albumSections(albums: List<SourceAlbumInfo>): List<SourceFeedSection> =
     if (albums.isEmpty()) emptyList() else listOf(SourceFeedSection("artist-albums", "专辑", SourceFeedLayout.ALBUMS,
         albums.distinctBy { it.ref }.map { SourceItem.AlbumItem(it) }))
+private fun recentAlbumNameKey(value: String): String = value.trim().lowercase(Locale.ROOT).filter(Char::isLetterOrDigit)
 private fun mergeTrackItems(previous: List<SourceItem>, incoming: List<Track>, append: Boolean): List<SourceItem> =
     (if (append) previous else emptyList()) + incoming.map { SourceItem.TrackItem(it) }
 private fun mergeItems(previous: List<SourceItem>, incoming: List<SourceItem>, append: Boolean): List<SourceItem> =

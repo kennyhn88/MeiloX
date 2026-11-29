@@ -1,0 +1,73 @@
+{
+  "id": "org.meilox.source.applemusic",
+  "providerId": "applemusic",
+  "name": "Apple Music",
+  "author": "AM音乐",
+  "version": "1.3.0",
+  "apiVersion": 2,
+  "entry": "index.js",
+  "description": "Apple Music public catalog, search, charts, genre discovery, albums, artists, playlists, lyrics, motion album artwork, optional Music User Token account login and locally stored artist favorites.",
+  "capabilities": [
+    "catalog.search",
+    "catalog.track",
+    "lyrics.get",
+    "feed.home",
+    "feed.discover",
+    "album.get",
+    "album.tracks",
+    "artist.get",
+    "artist.tracks",
+    "artist.albums",
+    "playlist.get",
+    "playlist.tracks",
+    "account.get",
+    "feature.invoke",
+    "collection.saved",
+    "collection.save"
+  ],
+  "searchTypes": ["track", "album", "artist", "playlist"],
+  "collectionTypes": ["artist"],
+  "concurrentReadOperations": [
+    "catalog.search",
+    "catalog.track",
+    "lyrics.get",
+    "feed.home",
+    "feed.discover",
+    "album.get",
+    "album.tracks",
+    "artist.get",
+    "artist.tracks",
+    "artist.albums",
+    "playlist.get",
+    "playlist.tracks",
+    "collection.saved"
+  ],
+  "permissions": {
+    "network": [
+      "music.apple.com",
+      "idmsa.apple.com",
+      "appleid.apple.com",
+      "amp-api.music.apple.com",
+      "amp-api-edge.music.apple.com",
+      "api.music.apple.com",
+      "*.mzstatic.com"
+    ],
+    "storage": true,
+    "effects": ["web.auth", "web.page"]
+  },
+  "features": {
+    "login": ["webLogin", "importToken", "logout"],
+    "artwork.motion": ["resolve"],
+    "radio": ["sections"],
+    "web": ["openPage"]
+  },
+  "concurrentReadFeatures": {
+    "artwork.motion": ["resolve"],
+    "radio": ["sections"]
+  },
+  "sessionKeys": ["musicUserToken"],
+  "config": [
+    {"key": "storefront", "label": "Apple Music 商店地区代码（默认 cn）", "secret": false, "required": false},
+    {"key": "developerToken", "label": "Apple Music Developer Token（可选）", "secret": true, "required": false}
+  ]
+}

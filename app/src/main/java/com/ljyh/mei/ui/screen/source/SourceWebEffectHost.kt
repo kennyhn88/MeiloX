@@ -145,8 +145,7 @@ private fun SourceWebPage(page: SourceWebRequest, modifier: Modifier) {
                 try {
                     val cookies = transport?.selectedCookies() ?: JsonObject()
                     if (page.recipe.auth && (cookies.getAsJsonObject("cookies")?.size() ?: 0) == 0) {
-                        pageError = true
-                        finishing = false
+                        page.fail(SourceErrorCode.AUTH_REQUIRED)
                     } else page.finish(cookies)
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { page.fail(SourceErrorCode.PLUGIN) }

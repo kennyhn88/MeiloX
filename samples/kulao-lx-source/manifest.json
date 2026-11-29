@@ -1,0 +1,29 @@
+{
+  "id": "compat.lx.58e8cb1403a0eb394d6405dc560c3cd4329fa62a",
+  "providerId": "compat.lx.58e8cb1403a0eb394d6405dc560c3cd4329fa62a",
+  "name": "裤佬 SVIP",
+  "author": "裤佬 | 安妮 | 星海",
+  "version": "3.0.0",
+  "apiVersion": 2,
+  "entry": "index.js",
+  "capabilities": ["playback.resolve"],
+  "description": "LX 兼容播放源；曲目检索与匹配由宿主负责。",
+  "compatibility": "lx",
+  "compatibilityPlatforms": ["wy", "tx", "kw", "kg", "mg"],
+  "permissions": {
+    "network": [
+      "api.music.lerd.dpdns.org",
+      "api.vkeys.cn",
+      "nmobi.kuwo.cn",
+      "c.wwwweb.top",
+      "yy.zddyr.top",
+      "zrcdy.dpdns.org",
+      "music-api.gdstudio.xyz",
+      "api.chksz.com",
+      "api.qs.vip",
+      "api.qs.la",
+      "jsnzkpg.github.io",
+      "*.music.126.net"
+    ]
+  }
+}

@@ -8,6 +8,8 @@ import java.util.Base64
 object ProviderIds {
     const val NETEASE = "netease"
     const val LOCAL = "local"
+    const val APPLE_MUSIC = "applemusic"
+    const val KULAO_LX = "compat.lx.58e8cb1403a0eb394d6405dc560c3cd4329fa62a"
 }
 
 data class TrackRef(
@@ -45,6 +47,10 @@ data class PlaylistRef(
 @JvmInline
 value class ProviderInstanceId(val value: String) {
     init { require(value.isNotBlank()) }
+
+    companion object {
+        fun scriptDefault(pluginId: String) = ProviderInstanceId("script:$pluginId:default")
+    }
 }
 
 @JvmInline

@@ -11,6 +11,8 @@ import com.ljyh.mei.source.api.SourceErrorCode
 import com.ljyh.mei.source.api.SourceException
 import com.ljyh.mei.source.api.SourceStatus
 import com.ljyh.mei.source.core.ProviderRegistry
+import com.ljyh.mei.source.core.SourcePreferences
+import com.ljyh.mei.utils.dataStore
 import com.ljyh.mei.source.update.CompatibilityMarketEntry
 import com.ljyh.mei.source.update.isNewer
 import com.ljyh.mei.source.update.compatibilityFileId
@@ -93,7 +95,14 @@ class ScriptPluginManager @Inject constructor(
         val incomplete = PluginInstallJournal.recover(root) { fingerprint(it, installed = true) }
         try {
             BundledSourceProvisioner.ensure(context, root, secrets)
-            mutableStartupError.value = if (incomplete.isEmpty()) null else "部分音源安装未完成，可重新导入"
+            BundledAppleMusicProvisioner.ensure(context, root)
+            BundledKulaoProvisioner.ensure(context, root)
+            val failedLxBundles = BundledLxSourcesProvisioner.ensure(context, root)
+            mutableStartupError.value = when {
+                incomplete.isNotEmpty() -> "部分音源安装未完成，可重新导入"
+                failedLxBundles.isNotEmpty() -> "部分默认 LX 音源恢复失败，可重试或重新导入"
+                else -> null
+            }
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (_: Exception) {
             mutableStartupError.value = "默认音源恢复失败，可重试或从文件导入"
@@ -122,6 +131,14 @@ class ScriptPluginManager @Inject constructor(
                 }
             }
         }
+        val fallbackInstanceId = registry.playable().firstOrNull {
+            it.id == BundledKulaoProvisioner.PROVIDER_ID
+        }?.instanceId?.value
+        SourcePreferences(context.dataStore).ensureAppleMusicDefaults(fallbackInstanceId)
+        SourcePreferences(context.dataStore).ensureBundledLxFallbacks(
+            registry.playable().filter { it.id in BundledLxSourcesProvisioner.providerIds }
+                .map { it.instanceId.value },
+        )
         publish()
         } finally { registry.completeInitialization() }
     } }
@@ -630,6 +647,9 @@ class ScriptPluginManager @Inject constructor(
     suspend fun uninstall(id: String) = withContext(Dispatchers.IO) { mutex.withLock {
         val provider = providers[id] ?: invalid("Source is not installed")
         if (id == BundledSourceProvisioner.NETEASE_ID) BundledSourceProvisioner.removed(root)
+        if (id == BundledAppleMusicProvisioner.ID) BundledAppleMusicProvisioner.removed(root)
+        if (id == BundledKulaoProvisioner.ID) BundledKulaoProvisioner.removed(root)
+        if (id in BundledLxSourcesProvisioner.providerIds) BundledLxSourcesProvisioner.removed(root, id)
         changeSource(id) { _, _ ->
             try {
                 providers.remove(id)

@@ -105,6 +105,7 @@ data class SourceFeedCard(
 data class SourceFeedSection(
     val id: String, val title: String, val layout: SourceFeedLayout, val items: List<SourceItem>,
     val cards: List<SourceFeedCard> = emptyList(),
+    val subtitle: String? = null,
 )
 data class SourceFeedPage(
     val sections: List<SourceFeedSection>,
@@ -119,6 +120,7 @@ data class SourceAccount(
     val displayName: String,
     val avatarUrl: String = "",
     val sessionRevision: String = "",
+    val statusText: String? = null,
 )
 
 enum class LibraryCollection(val operation: String, val type: ContentType) {

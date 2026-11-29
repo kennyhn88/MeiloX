@@ -38,6 +38,13 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import timber.log.Timber
 import javax.inject.Inject
+import java.net.URI
+import java.util.LinkedHashMap
+
+private data class MotionArtworkCacheEntry(val videoUrl: String?, val expiresAtMs: Long)
+
+private const val MOTION_ARTWORK_POSITIVE_CACHE_MS = 12 * 60 * 60 * 1000L
+private const val MOTION_ARTWORK_NEGATIVE_CACHE_MS = 5 * 60 * 1000L
 
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
@@ -48,6 +55,70 @@ class PlayerViewModel @Inject constructor(
     private val sourceRouter: SourceRouter,
     private val sourceFeatures: SourceFeatureClient,
 ) : ViewModel() {
+    data class MotionArtwork(val trackRef: TrackRef, val videoUrl: String?)
+    private val mutableMotionArtwork = MutableStateFlow<MotionArtwork?>(null)
+    val motionArtwork: StateFlow<MotionArtwork?> = mutableMotionArtwork.asStateFlow()
+    private val motionArtworkCache = object : LinkedHashMap<TrackRef, MotionArtworkCacheEntry>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<TrackRef, MotionArtworkCacheEntry>?): Boolean = size > 48
+    }
+    private var motionArtworkJob: Job? = null
+    private var motionArtworkGeneration = 0L
+
+    fun resolveAppleMotionArtwork(ref: TrackRef?) {
+        if (ref == null || ref.providerId != "applemusic") {
+            clearMotionArtwork()
+            return
+        }
+        if (mutableMotionArtwork.value?.trackRef == ref && motionArtworkJob?.isActive == true) return
+        motionArtworkJob?.cancel()
+        motionArtworkCache[ref]?.let { cached ->
+            if (cached.expiresAtMs > System.currentTimeMillis()) {
+                mutableMotionArtwork.value = MotionArtwork(ref, cached.videoUrl)
+                return
+            }
+            motionArtworkCache.remove(ref)
+        }
+        val generation = ++motionArtworkGeneration
+        mutableMotionArtwork.value = MotionArtwork(ref, null)
+        motionArtworkJob = viewModelScope.launch {
+            try {
+                val owner = sourceFeatures.bind(ref.providerId, "player-motion:${java.util.UUID.randomUUID()}")
+                val url = if (!owner.supports("artwork.motion", "resolve")) null else {
+                    val response = owner.invoke("artwork.motion", "resolve", JsonObject().apply {
+                        addProperty("trackId", ref.trackId)
+                    })
+                    response.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+                        ?.asString?.let(::validatedAppleMotionUrl)
+                }
+                owner.ensureCurrent()
+                if (motionArtworkGeneration == generation && mutableMotionArtwork.value?.trackRef == ref) {
+                    val ttl = if (url == null) MOTION_ARTWORK_NEGATIVE_CACHE_MS else MOTION_ARTWORK_POSITIVE_CACHE_MS
+                    motionArtworkCache[ref] = MotionArtworkCacheEntry(url, System.currentTimeMillis() + ttl)
+                    mutableMotionArtwork.value = MotionArtwork(ref, url)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (motionArtworkGeneration == generation && mutableMotionArtwork.value?.trackRef == ref) {
+                    // A network/runtime failure is not proof that the track has no motion asset.
+                    motionArtworkCache.remove(ref)
+                    mutableMotionArtwork.value = MotionArtwork(ref, null)
+                }
+                Timber.d(error, "Apple motion artwork unavailable; retaining static cover")
+            }
+        }
+    }
+
+    fun clearMotionArtwork(retryUnavailable: Boolean = false) {
+        motionArtworkGeneration++
+        motionArtworkJob?.cancel()
+        motionArtworkJob = null
+        if (retryUnavailable) {
+            motionArtworkCache.entries.removeAll { it.value.videoUrl == null }
+        }
+        mutableMotionArtwork.value = null
+    }
+
     val searchResult: StateFlow<Resource<SearchResult>> = lyricManager.qqSearchResult
     val lyric: StateFlow<LyricData> = lyricManager.lyricData
     val lyricCandidates: StateFlow<List<LyricCandidate>> = lyricManager.lyricCandidates
@@ -598,4 +669,15 @@ class PlayerViewModel @Inject constructor(
     }
 
 
+}
+
+private fun validatedAppleMotionUrl(value: String): String? {
+    if (value.length !in 1..4096) return null
+    val uri = runCatching { URI(value) }.getOrNull() ?: return null
+    val host = uri.host?.lowercase() ?: return null
+    return value.takeIf {
+        uri.scheme.equals("https", ignoreCase = true) &&
+            (host == "mzstatic.com" || host.endsWith(".mzstatic.com")) &&
+            uri.path.orEmpty().endsWith(".m3u8", ignoreCase = true)
+    }
 }

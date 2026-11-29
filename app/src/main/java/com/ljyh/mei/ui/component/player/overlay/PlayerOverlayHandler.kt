@@ -64,6 +64,10 @@ class PlayerOverlayHandler(
         _currentOverlay.value = OverlayState.SleepTimer
     }
 
+    fun showAudioOutput() {
+        _currentOverlay.value = OverlayState.AudioOutput
+    }
+
     fun showAddToPlaylist(metadata: MediaMetadata) {
         if (!stateContainer.playerViewModel.isActionAvailable(MoreAction.ADD_TO_PLAYLIST, metadata)) return
         _currentOverlay.value = OverlayState.AddToPlaylist(metadata.trackRef)

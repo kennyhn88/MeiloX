@@ -10,6 +10,7 @@ sealed interface OverlayState {
     data object None : OverlayState
     data object Playlist : OverlayState
     data object SleepTimer : OverlayState
+    data object AudioOutput : OverlayState
     data object CreatePlaylist: OverlayState
     data class AddToPlaylist(val track: TrackRef) : OverlayState
     data class MusicQualitySelection(val current: Int) : OverlayState

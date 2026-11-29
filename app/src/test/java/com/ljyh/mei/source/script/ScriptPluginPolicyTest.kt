@@ -2,6 +2,7 @@ package com.ljyh.mei.source.script
 
 import com.ljyh.mei.source.api.SourceException
 import com.ljyh.mei.source.api.*
+import com.ljyh.mei.source.core.TrackMatcher
 import com.google.gson.JsonParser
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.async
@@ -80,6 +81,36 @@ class ScriptPluginPolicyTest {
         assertEquals("1135162566", migu.get("songmid").asString)
         assertEquals("6005751YL8P", migu.get("copyrightId").asString)
         assertNull(LxPlaybackCatalog.match(origin, "mg", listOf(mg.apply { addProperty("length", "00:00:30") })))
+    }
+
+    @Test fun appleCatalogTracksUseMetadataMatchingAndNeverTreatAppleIdsAsPlatformIds() {
+        val origin = Track(TrackRef(ProviderIds.APPLE_MUSIC, "appleTrack123"), "Song",
+            listOf(SourceArtist("Artist")), SourceAlbum("Album"), 180_000)
+        assertTrue(LxPlaybackCatalog.supportsOriginalTrack(origin.ref))
+        assertFalse(LxPlaybackCatalog.supportsOriginalTrack(TrackRef(ProviderIds.APPLE_MUSIC, "https://music.apple.com/song")))
+
+        val row = JsonParser.parseString("""{"id":81,"name":"Song","artists":[{"name":"Artist"}],
+            "album":{"id":9,"name":"Album"},"duration":180000}""").asJsonObject
+        val matched = requireNotNull(LxPlaybackCatalog.match(origin, "wy", listOf(row)))
+        assertEquals(81L, matched.get("songId").asLong)
+        assertEquals("81", matched.get("songmid").asString)
+        assertNotEquals(origin.ref.trackId, matched.get("songmid").asString)
+        val explicitOrigin = origin.copy(explicit = true)
+        assertNotNull("Unknown third-party explicit metadata must not reject an otherwise exact match",
+            LxPlaybackCatalog.match(explicitOrigin, "wy", listOf(row)))
+    }
+
+    @Test fun knownExplicitConflictsAreRejectedButUnknownMetadataIsNot() {
+        val matcher = TrackMatcher()
+        val origin = Track(TrackRef(ProviderIds.APPLE_MUSIC, "apple-track"), "Song",
+            listOf(SourceArtist("Artist")), SourceAlbum("Album"), 180_000, explicit = false, explicitKnown = true)
+        val conflict = origin.copy(ref = TrackRef("lx", "lx-track"), explicit = true, explicitKnown = true)
+        assertTrue(matcher.rank(origin, listOf(conflict)).isEmpty())
+
+        val liveOrigin = origin.copy(title = "Song (Live)", version = "Live")
+        val studio = conflict.copy(title = "Song", version = null)
+        assertNull(matcher.alternate(liveOrigin, listOf(studio)))
+        assertEquals(studio.copy(explicitKnown = false), matcher.alternate(liveOrigin, listOf(studio.copy(explicitKnown = false))))
     }
 
     @Test fun missingCompatibilityGrantsExposeOnlyTheExactApprovableDomain() {
@@ -1577,6 +1608,8 @@ class ScriptPluginPolicyTest {
         assertEquals(AlbumRef("example.source", "album:mid"), track.album.ref)
         assertEquals("checked:https://images.example/cover", track.artworkUrl)
         assertEquals(listOf("https://images.example/cover"), checked)
+        assertFalse(track.explicitKnown)
+        assertTrue(parser.track(json("""{"trackId":"rated","title":"Rated","explicit":true}""")).explicitKnown)
         val playlist = parser.playlist(json("""{"playlistId":"chart:26","title":"Chart","trackCount":100,"editableActions":["update"]}"""))
         assertEquals(PlaylistRef("example.source", "chart:26"), playlist.ref)
         assertEquals(setOf(PlaylistEditAction.UPDATE), playlist.editableActions)
@@ -1587,10 +1620,11 @@ class ScriptPluginPolicyTest {
         for (count in listOf(0L, 4_500_000_000L)) {
             assertEquals(count, parser.playlist(json("""{"playlistId":"p","title":"P","playCount":$count}""")).playCount)
         }
-        val feed = parser.feed(json("""{"sections":[{"id":"charts","title":"Charts","layout":"playlists",
+        val feed = parser.feed(json("""{"sections":[{"id":"charts","title":"Charts","subtitle":"From Apple Music","layout":"playlists",
             "items":[{"type":"playlist","playlist":{"playlistId":"chart:26","title":"Chart"}}]}],
             "categories":[{"id":"all","title":"All"}]}"""))
         assertEquals(playlist.ref, feed.sections.single().items.single().ref)
+        assertEquals("From Apple Music", feed.sections.single().subtitle)
         val page = parser.page(json("""{"items":[{"trackId":"42","title":"Song"}],"hasMore":true,"nextCursor":"page:2"}"""), PageRequest(limit = 1), parser::track)
         assertEquals("page:2", page.nextCursor)
         assertEquals(TrackRef("example.source", "42"), page.items.single().ref)

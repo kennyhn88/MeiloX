@@ -1,0 +1,7 @@
+Kulao LX source attribution
+
+Upstream project: https://github.com/veacon/veil.music
+Pinned source file: https://github.com/veacon/veil.music/blob/63bbdf924c1ce7505f8b003b3173065b4d5ed603/app/app/src/main/assets/luoxue/lx-01-kulao.js
+Upstream script header: “裤佬SVIP音源(二改整合版)”, version 3.0.0, credits “裤佬 | 安妮 | 星海”.
+
+This package preserves the upstream JavaScript as-is and adapts only its packaging/manifest for the host's LX compatibility runtime. The upstream repository describes LX scripts as community works whose copyrights belong to their respective authors; it does not provide a separate license for this script in the referenced materials. This notice is attribution, not a grant of additional rights. Review author permissions before redistributing this package outside its intended use.

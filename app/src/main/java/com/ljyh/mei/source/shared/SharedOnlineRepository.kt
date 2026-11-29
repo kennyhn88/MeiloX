@@ -138,6 +138,25 @@ class SharedOnlineSession internal constructor(
         return OnlinePodcastHome(value.featureList("categories").map { row -> row.featureObject().let { OnlinePodcastCategory(it.text("id"), it.text("name"), it.optional("picUrl")) } },
             value.featureList("featured").map(parse::podcast), value.featureList("personalized").map(parse::podcast))
     }
+    suspend fun radioSections(): List<OnlineRadioSection> = invoke("radio", "sections").featureObject()
+        .featureList("sections", 100).map { row -> row.featureObject().let { section ->
+            OnlineRadioSection(
+                id = section.text("id"),
+                title = section.text("title"),
+                stations = section.featureList("stations", 100).map { item -> item.featureObject().let { station ->
+                    OnlineRadioStation(
+                        id = station.text("id"),
+                        contentType = station.text("contentType"),
+                        resourceId = station.text("resourceId"),
+                        title = station.text("title"),
+                        subtitle = station.text("subtitle"),
+                        artworkUrl = station.optional("artworkUrl"),
+                        editorialNote = station.optional("editorialNote"),
+                        isLive = station.featureBoolean("isLive"),
+                    )
+                } },
+            )
+        } }
     suspend fun podcasts(categoryId: String, offset: Int = 0, limit: Int = 30): List<OnlinePodcast> =
         parser().let { parse -> invoke("podcasts", "podcasts", params("categoryId" to categoryId, "offset" to offset, "limit" to limit)).featureList(100).map(parse::podcast) }
     suspend fun podcastDetail(id: String, offset: Int = 0, limit: Int = 50): OnlinePodcastDetail {

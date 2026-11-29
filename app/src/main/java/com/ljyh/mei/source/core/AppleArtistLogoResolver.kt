@@ -10,6 +10,7 @@ import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -46,6 +47,7 @@ class AppleArtistLogoResolver @Inject internal constructor(
 ) {
     private val mappings = context.getSharedPreferences("apple-artist-mappings-v1", Context.MODE_PRIVATE)
     private val artworkCache = LruCache<ArtistRef, CachedLogo>(MAX_CACHE_ENTRIES)
+    private val motionPreviewCache = LruCache<ArtistRef, CachedMotionPreview>(MAX_CACHE_ENTRIES)
     private val artistLocks = mutableMapOf<ArtistRef, ArtistLock>()
 
     internal suspend fun resolve(
@@ -62,6 +64,41 @@ class AppleArtistLogoResolver @Inject internal constructor(
         nameHint: String? = null,
     ) {
         resolve(ref, artist, tracks, nameHint, prefetch = true)
+    }
+
+    internal suspend fun resolveMotionVideoPreview(
+        ref: ArtistRef,
+        artist: suspend () -> SourceArtistInfo,
+        tracks: suspend () -> List<Track>,
+        nameHint: String? = null,
+    ): String? = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        motionPreviewCache.get(ref)?.takeIf { now < it.expiresAt }?.let { return@withContext it.url }
+        resolve(ref, artist, tracks, nameHint)
+        val identity = readMapping(ref, System.currentTimeMillis())?.identity ?: return@withContext null
+        val storefronts = (listOf(identity.storefront) + STOREFRONTS).distinct()
+        val preview = coroutineScope {
+            val pending = storefronts.map { storefront -> async {
+                withTimeoutOrNull(MOTION_PREVIEW_TIMEOUT_MS) {
+                    try {
+                        catalog.artistMotionVideoPreview(identity.id, storefront)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+            } }
+            try {
+                for (request in pending) request.await()?.let { return@coroutineScope it }
+                null
+            } finally {
+                pending.forEach { it.cancel() }
+            }
+        }
+        val lifetime = if (preview == null) NO_MOTION_PREVIEW_CACHE_MS else MOTION_PREVIEW_CACHE_MS
+        motionPreviewCache.put(ref, CachedMotionPreview(preview, System.currentTimeMillis() + lifetime))
+        preview
     }
 
     private suspend fun resolve(
@@ -262,6 +299,8 @@ class AppleArtistLogoResolver @Inject internal constructor(
         val prefetchOnly: Boolean = false,
     )
 
+    private data class CachedMotionPreview(val url: String?, val expiresAt: Long)
+
     private class ArtistLock {
         val mutex = Mutex()
         var users = 0
@@ -394,6 +433,9 @@ internal suspend fun findAppleArtist(
 
 private val STOREFRONTS = listOf("cn", "hk", "tw", "us", "jp")
 private val ARTIST_ID = Regex("[1-9][0-9]{0,18}")
+private const val MOTION_PREVIEW_TIMEOUT_MS = 6_000L
+private const val NO_MOTION_PREVIEW_CACHE_MS = 30 * 60_000L
+private const val MOTION_PREVIEW_CACHE_MS = 12 * 60 * 60_000L
 private const val KEY_COLOR_PREFIX = "keyColor="
 private const val NO_LOGO_PREFIX = "noLogo="
 private const val MAX_SEARCH_NAMES = 2

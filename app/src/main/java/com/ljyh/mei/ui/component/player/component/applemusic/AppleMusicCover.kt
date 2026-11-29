@@ -1,5 +1,7 @@
 package com.ljyh.mei.ui.component.player.component.applemusic
 
+import android.graphics.Matrix
+import android.view.TextureView
 import androidx.annotation.OptIn
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -20,6 +22,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,13 +33,25 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.common.C
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -50,13 +66,16 @@ import com.ljyh.mei.playback.PlayerConnection
 import com.ljyh.mei.source.api.TrackRef
 import com.ljyh.mei.source.script.sourceTrackArtwork
 import com.ljyh.mei.ui.component.player.PlayerArtworkTransition
+import com.ljyh.mei.ui.component.player.LocalPlayerMotionArtwork
 import com.ljyh.mei.ui.component.sheet.LocalPlayerSheet
 import com.ljyh.mei.ui.component.sheet.playerArtwork
 import com.ljyh.mei.utils.image.saveImageToGallery
 import com.ljyh.mei.utils.rememberPreference
 import com.ljyh.mei.utils.size1600
+import com.ljyh.mei.utils.fullResolutionCover
 import com.ljyh.mei.utils.smallImage
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import net.engawapg.lib.zoomable.rememberZoomState
 import net.engawapg.lib.zoomable.zoomable
 
@@ -128,7 +147,7 @@ fun Cover(
                 AsyncImage(
                     model = ImageRequest.Builder(context)
                         .placeholderMemoryCacheKey(url.smallImage())
-                        .data(if (originalCover) url else url.size1600())
+                        .data(if (originalCover) url.fullResolutionCover() else url.size1600())
                         .sourceTrackArtwork(trackRef)
                         .crossfade(false)
                         .build(),
@@ -136,6 +155,13 @@ fun Cover(
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                 )
+                if (coverUrl == mediaMetadata.coverUrl) {
+                    AppleMotionArtworkPreview(
+                        LocalPlayerMotionArtwork.current,
+                        Modifier.fillMaxSize(),
+                        isVisible = sheetExpanded && isPlaying,
+                    )
+                }
             }
         }
 
@@ -147,6 +173,112 @@ fun Cover(
             )
         }
     }
+}
+
+/** A muted, lifecycle-aware HLS overlay remains hidden until its first frame is rendered. */
+@OptIn(UnstableApi::class)
+@Composable
+internal fun AppleMotionArtworkPreview(
+    url: String?,
+    modifier: Modifier = Modifier,
+    isVisible: Boolean = true,
+    startDelayMs: Long = 250L,
+) {
+    if (url.isNullOrBlank()) return
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var resumed by remember {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, _ ->
+            resumed = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    var firstFrame by remember(url) { mutableStateOf(false) }
+    var failed by remember(url) { mutableStateOf(false) }
+    var videoSize by remember(url) { mutableStateOf(VideoSize.UNKNOWN) }
+    val player = remember(context.applicationContext, url) {
+        val trackSelector = DefaultTrackSelector(context).apply {
+            setParameters(
+                buildUponParameters()
+                    .setMaxVideoSize(480, 480)
+                    .setMaxVideoBitrate(1_500_000)
+                    .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true),
+            )
+        }
+        ExoPlayer.Builder(context.applicationContext)
+            .setTrackSelector(trackSelector)
+            .build()
+            .apply {
+                repeatMode = Player.REPEAT_MODE_ALL
+                volume = 0f
+                playWhenReady = false
+            }
+    }
+    DisposableEffect(player, url) {
+        val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() { if (!failed) firstFrame = true }
+            override fun onVideoSizeChanged(size: VideoSize) {
+                videoSize = size
+            }
+            override fun onPlayerError(error: PlaybackException) {
+                failed = true
+                firstFrame = false
+                player.playWhenReady = false
+            }
+        }
+        player.addListener(listener)
+        player.setMediaItem(MediaItem.fromUri(url))
+        player.prepare()
+        onDispose {
+            player.removeListener(listener)
+            runCatching { player.setVideoTextureView(null) }
+            player.release()
+        }
+    }
+    LaunchedEffect(player, isVisible, resumed, failed, startDelayMs) {
+        if (isVisible && resumed && !failed) {
+            if (startDelayMs > 0L) delay(startDelayMs)
+            player.playWhenReady = true
+        } else {
+            player.playWhenReady = false
+        }
+    }
+    Box(modifier = modifier.clipToBounds()) {
+        androidx.compose.runtime.key(url) {
+            AndroidView(
+                factory = { viewContext ->
+                    TextureView(viewContext).apply {
+                        isOpaque = true
+                        alpha = 0f
+                        addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+                            val currentSize = view.tag as? VideoSize
+                            if (currentSize != null) applyMotionVideoCenterCrop(view as TextureView, currentSize)
+                        }
+                        player.setVideoTextureView(this)
+                    }
+                },
+                update = { view ->
+                    view.tag = videoSize
+                    applyMotionVideoCenterCrop(view, videoSize)
+                    view.alpha = if (firstFrame && !failed) 1f else 0f
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+private fun applyMotionVideoCenterCrop(view: TextureView, videoSize: VideoSize) {
+    if (view.width <= 0 || view.height <= 0 || videoSize.width <= 0 || videoSize.height <= 0) return
+    val videoRatio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+    val viewRatio = view.width.toFloat() / view.height
+    val scaleX = if (videoRatio > viewRatio) videoRatio / viewRatio else 1f
+    val scaleY = if (videoRatio < viewRatio) viewRatio / videoRatio else 1f
+    view.setTransform(Matrix().apply { setScale(scaleX, scaleY, view.width / 2f, view.height / 2f) })
 }
 
 /**

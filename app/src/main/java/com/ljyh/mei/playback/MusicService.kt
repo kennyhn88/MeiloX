@@ -107,7 +107,6 @@ import com.ljyh.mei.di.repository.LocalPlaylistRepository
 import com.ljyh.mei.di.repository.PlaylistSongCrossRefRepository
 import com.ljyh.mei.di.repository.SongRepository
 import com.ljyh.mei.extensions.currentMetadata
-import com.ljyh.mei.extensions.mediaItems
 import com.ljyh.mei.extensions.togglePlayPause
 import com.ljyh.mei.playback.CacheManager.getCacheDataSourceFactory
 import com.ljyh.mei.playback.CacheManager.findFullyCachedPlaybackKey
@@ -115,6 +114,15 @@ import com.ljyh.mei.playback.CacheManager.removePlaybackEntries
 import com.ljyh.mei.playback.queue.ListQueue
 import com.ljyh.mei.playback.queue.Queue
 import com.ljyh.mei.playback.queue.SourceContentQueue
+import com.ljyh.mei.playback.dlna.DlnaMediaSource
+import com.ljyh.mei.playback.dlna.DlnaPlaybackHost
+import com.ljyh.mei.playback.dlna.DlnaRenderer
+import com.ljyh.mei.playback.dlna.DlnaTransportSession
+import com.ljyh.mei.playback.lan.LanPeerHost
+import com.ljyh.mei.playback.lan.LanPeerRuntime
+import com.ljyh.mei.playback.lan.LanPlaybackState
+import com.ljyh.mei.playback.lan.LanTrackRef
+import com.ljyh.mei.playback.miplay.MiPlaySession
 import com.ljyh.mei.utils.CoilBitmapLoader
 import com.ljyh.mei.utils.dataStore
 import com.ljyh.mei.utils.get
@@ -134,6 +142,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.flowOf
@@ -159,7 +168,9 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class MusicService : MediaLibraryService(),
     Player.Listener,
-    PlaybackStatsListener.Callback {
+    PlaybackStatsListener.Callback,
+    DlnaPlaybackHost,
+    LanPeerHost {
 
     lateinit var player: StableDeckPlayer
     val beatMeter = PlaybackBeatMeter()
@@ -178,7 +189,17 @@ class MusicService : MediaLibraryService(),
     private lateinit var equalizerConfigurationState: EqualizerConfigurationState
     private lateinit var usbAudioOutput: UsbAudioOutput
     val audioOutputStatus get() = usbAudioOutput.status
+    val miPlaySession = MiPlaySession()
+    val lanPeerRuntime = LanPeerRuntime(deviceName = "MeiloX")
+    lateinit var dlnaOutputSession: DlnaTransportSession
+        private set
+    private var dlnaResumeStateCaptured = false
+    private var dlnaResumeWasPlaying = false
+    private var dlnaRemoteMediaId: String? = null
+    @Volatile private var outputHostsClosing = false
     private var audioOutputMode = AudioOutputMode.AudioTrack
+    private val mutableAudioOutputMode = MutableStateFlow(AudioOutputMode.AudioTrack)
+    val audioOutputModeState = mutableAudioOutputMode.asStateFlow()
     val context = this
     private lateinit var mediaSession: MediaLibrarySession
     private var notificationLeftAction = NotificationAction.PlayMode
@@ -459,6 +480,7 @@ class MusicService : MediaLibraryService(),
             autoMixController.isTransitioning || audioOutputMode == AudioOutputMode.UsbBitPerfect
         }
         listenTogetherStore.attachPlayer(player)
+        dlnaOutputSession = DlnaTransportSession(this, this)
         val singletonImageLoader = SingletonImageLoader.get(this)
         mediaSession = MediaLibrarySession.Builder(this, ExternalMediaPlayer(player), LibrarySessionCallback())
             .setSessionExtras(Bundle().apply {
@@ -592,6 +614,243 @@ class MusicService : MediaLibraryService(),
             }
         }
         return super.onStartCommand(intent, flags, startId)
+    }
+
+    override suspend fun currentSource(): DlnaMediaSource? {
+        val snapshot = withContext(Dispatchers.Main.immediate) {
+            if (!::player.isInitialized) return@withContext null
+            val item = player.currentMediaItem ?: return@withContext null
+            val metadata = item.metadata ?: return@withContext null
+            Triple(item, metadata, player.currentPosition.coerceAtLeast(0L) to player.duration.coerceAtLeast(0L))
+        } ?: return null
+        val (item, metadata, timing) = snapshot
+        val now = System.currentTimeMillis()
+        val cached = mediaUriProvider.resolvedMediaSource(item.mediaId)
+            ?.takeIf { it.expiresAtMs == null || it.expiresAtMs > now + 15_000L }
+        val resolved = cached ?: run {
+            val requestedQuality = currentMusicQuality.value?.text
+                ?: dataStore.data.firstOrNull()?.get(MusicQualityKey)?.lowercase(getDefault())
+                ?: MusicQuality.EXHIGH.text
+            mediaUriProvider.resolveMediaSource(item.mediaId, requestedQuality, allowDolby = supportsDolby)
+        }
+        val uri = resolved.uri.toString()
+        val mimeType = resolved.resolution?.resource?.mimeType
+            ?: resolved.localPlaybackInfo?.mimeType
+            ?: when (android.net.Uri.parse(uri).lastPathSegment?.substringAfterLast('.', "")?.lowercase()) {
+                "flac" -> "audio/flac"
+                "m4a", "mp4" -> "audio/mp4"
+                "aac" -> "audio/aac"
+                "ogg", "opus" -> "audio/ogg"
+                "wav" -> "audio/wav"
+                "m3u8" -> "application/vnd.apple.mpegurl"
+                else -> "audio/mpeg"
+            }
+        require(!mimeType.contains("mpegurl", ignoreCase = true)) {
+            "This DLNA adapter does not rewrite HLS playlists"
+        }
+        return DlnaMediaSource(
+            uri = uri,
+            headers = resolved.headers,
+            mimeType = mimeType,
+            title = metadata.title,
+            artist = metadata.artists.joinToString(", ") { it.name },
+            album = metadata.album.title,
+            durationMs = timing.second,
+            positionMs = timing.first,
+            mediaId = item.mediaId,
+        )
+    }
+
+    override suspend fun onRemotePlaybackStarted(source: DlnaMediaSource) {
+        withContext(Dispatchers.Main.immediate) {
+            if (!dlnaResumeStateCaptured) {
+                dlnaResumeWasPlaying = player.isPlaying || player.playWhenReady
+                dlnaResumeStateCaptured = true
+            }
+            dlnaRemoteMediaId = source.mediaId
+            player.pause()
+        }
+    }
+
+    override suspend fun onRemotePlaybackEnded(resumeLocal: Boolean, positionMs: Long, wasPlaying: Boolean) {
+        withContext(Dispatchers.Main.immediate) {
+            if (resumeLocal && ::player.isInitialized && player.currentMediaItem != null) {
+                val duration = player.duration.takeIf { it >= 0L }
+                val target = positionMs.coerceAtLeast(0L).let { if (duration != null) it.coerceAtMost(duration) else it }
+                player.seekTo(target)
+                if (wasPlaying || dlnaResumeWasPlaying) player.play() else player.pause()
+            }
+            dlnaResumeStateCaptured = false
+            dlnaResumeWasPlaying = false
+            dlnaRemoteMediaId = null
+        }
+    }
+
+    override suspend fun onRemoteTrackEnded(mediaId: String?) {
+        withContext(Dispatchers.Main.immediate) {
+            if (mediaId != null && mediaId != dlnaRemoteMediaId) return@withContext
+            if (player.hasNextMediaItem()) {
+                player.seekToNextMediaItem()
+                player.pause()
+            }
+        }
+    }
+
+    override fun currentState(): LanPlaybackState = withPlayerThread {
+        if (outputHostsClosing || !::player.isInitialized) return@withPlayerThread LanPlaybackState()
+        val metadata = player.currentMediaItem?.metadata
+        val ref = metadata?.trackRef
+        LanPlaybackState(
+            playing = player.isPlaying || player.playWhenReady,
+            title = metadata?.title.orEmpty(),
+            artist = metadata?.artists?.joinToString(", ") { it.name }.orEmpty(),
+            album = metadata?.album?.title.orEmpty(),
+            positionMs = player.currentPosition.coerceAtLeast(0L),
+            durationMs = player.duration.coerceAtLeast(0L),
+            volume = 100,
+            trackId = ref?.trackId,
+            source = ref?.providerId,
+            index = player.currentMediaItemIndex.coerceAtLeast(0),
+            queueLength = player.mediaItemCount.coerceIn(0, 100),
+            canNext = player.hasNextMediaItem(),
+            canPrevious = player.hasPreviousMediaItem(),
+            ready = player.playbackState == Player.STATE_READY,
+            ended = player.playbackState == Player.STATE_ENDED,
+        )
+    }
+
+    override fun currentTrack(): LanTrackRef? = withPlayerThread {
+        if (outputHostsClosing || !::player.isInitialized) null else lanTrackRef(player.currentMediaItem)
+    }
+
+    override fun queueSnapshot(): List<LanTrackRef> = withPlayerThread {
+        if (outputHostsClosing || !::player.isInitialized || !::queueManager.isInitialized ||
+            !queueManager.isCompleteQueueForLanTransfer()
+        ) return@withPlayerThread emptyList()
+        val count = player.mediaItemCount
+        if (count !in 1..100) return@withPlayerThread emptyList()
+        val result = (0 until count).map { index -> lanTrackRef(player.getMediaItemAt(index)) }
+        if (result.any { it == null }) emptyList() else result.filterNotNull()
+    }
+
+    private fun <T> withPlayerThread(block: () -> T): T =
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) block()
+        else runBlocking(Dispatchers.Main.immediate) { block() }
+
+    override fun control(command: String, positionMs: Long?): Boolean {
+        if (!::player.isInitialized) return false
+        if (command !in setOf("play", "pause", "next", "previous", "seek")) return false
+        if (command == "seek" && (positionMs == null || positionMs < 0L)) return false
+        scope.launch(Dispatchers.Main.immediate) {
+            when (command) {
+                "play" -> {
+                    if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()
+                    player.play()
+                }
+                "pause" -> player.pause()
+                "next" -> if (player.hasNextMediaItem()) player.seekToNextMediaItem()
+                "previous" -> if (player.hasPreviousMediaItem()) player.seekToPreviousMediaItem()
+                "seek" -> player.seekTo(positionMs!!.coerceAtLeast(0L))
+            }
+        }
+        return true
+    }
+
+    override fun acceptNetEaseTransfer(track: LanTrackRef, queue: List<LanTrackRef>, positionMs: Long): Boolean {
+        if (!::queueManager.isInitialized || queue.isEmpty() || queue.size > 100 ||
+            track.source != "netease" || track.id.toLongOrNull()?.let { it > 0L } != true ||
+            queue.any { it.source != "netease" || it.id.toLongOrNull()?.let { id -> id > 0L } != true }
+        ) return false
+        val startIndex = queue.indexOfFirst { it.source == track.source && it.id == track.id }
+        if (startIndex < 0) return false
+        val items = queue.map { ref ->
+            val identity = TrackRef(ProviderIds.NETEASE, ref.id)
+            TrackRefCodec.mediaId(identity) to null
+        }
+        val transferredQueue = ListQueue(
+            id = "lan-transfer:${SystemClock.elapsedRealtime()}",
+            title = "LAN transfer",
+            items = items,
+            startIndex = startIndex,
+            position = positionMs.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+        )
+        scope.launch(Dispatchers.Main.immediate) {
+            queueManager.playQueue(transferredQueue, playWhenReady = true)
+        }
+        return true
+    }
+
+    fun canTransferCurrentQueueOverLan(): Boolean {
+        val track = currentTrack() ?: return false
+        val queue = queueSnapshot()
+        return track.source == "netease" && track.id.toLongOrNull()?.let { it > 0L } == true &&
+            queue.isNotEmpty() && queue.size <= 100 && queue.all {
+                it.source == "netease" && it.id.toLongOrNull()?.let { id -> id > 0L } == true
+            }
+    }
+
+    fun pauseAfterLanTransfer() {
+        if (::player.isInitialized) player.pause()
+    }
+
+    private fun lanTrackRef(item: MediaItem?): LanTrackRef? {
+        item ?: return null
+        val metadata = item.metadata
+        val ref = metadata?.trackRef ?: TrackRefCodec.decode(item.mediaId) ?: return null
+        return LanTrackRef(
+            source = ref.providerId,
+            id = ref.trackId,
+            title = metadata?.title.orEmpty(),
+            artist = metadata?.artists?.joinToString(", ") { it.name }.orEmpty(),
+            album = metadata?.album?.title.orEmpty(),
+            durationMs = metadata?.duration?.coerceAtLeast(0L) ?: 0L,
+        )
+    }
+
+    suspend fun prepareForDlnaRoute() {
+        withContext(Dispatchers.Main.immediate) { miPlaySession.disconnect() }
+        lanPeerRuntime.disconnect()
+        setAudioOutputMode(AudioOutputMode.AudioTrack)
+    }
+
+    suspend fun prepareForMiPlayRoute() {
+        if (::dlnaOutputSession.isInitialized && dlnaOutputSession.state.value.connected) {
+            dlnaOutputSession.disconnect(resumeLocal = true)
+        }
+        lanPeerRuntime.disconnect()
+        setAudioOutputMode(AudioOutputMode.AudioTrack)
+    }
+
+    suspend fun prepareForLanRoute() {
+        if (::dlnaOutputSession.isInitialized && dlnaOutputSession.state.value.connected) {
+            dlnaOutputSession.disconnect(resumeLocal = true)
+        }
+        withContext(Dispatchers.Main.immediate) { miPlaySession.disconnect() }
+    }
+
+    suspend fun prepareForSystemRoute() {
+        if (::dlnaOutputSession.isInitialized && dlnaOutputSession.state.value.connected) {
+            dlnaOutputSession.disconnect(resumeLocal = true)
+        }
+        withContext(Dispatchers.Main.immediate) { miPlaySession.disconnect() }
+        lanPeerRuntime.disconnect()
+        setAudioOutputMode(AudioOutputMode.AudioTrack)
+    }
+
+    suspend fun prepareForUsbRoute() {
+        if (::dlnaOutputSession.isInitialized && dlnaOutputSession.state.value.connected) {
+            dlnaOutputSession.disconnect(resumeLocal = true)
+        }
+        withContext(Dispatchers.Main.immediate) { miPlaySession.disconnect() }
+        lanPeerRuntime.disconnect()
+        setAudioOutputMode(AudioOutputMode.UsbBitPerfect)
+    }
+
+    suspend fun setAudioOutputMode(mode: AudioOutputMode) {
+        withContext(Dispatchers.Main.immediate) {
+            dataStore.edit { it[AudioOutputModeKey] = mode.name }
+            applyAudioOutputMode(mode)
+        }
     }
 
     internal suspend fun awaitPlaybackRestore() {
@@ -1154,6 +1413,7 @@ class MusicService : MediaLibraryService(),
 
     override fun onPlaybackStateChanged(playbackState: Int) {
         if (playbackState != Player.STATE_IDLE) deferredRestorePrepare = false
+        if (playbackState == Player.STATE_READY) rejectSuspectedPreview()
         if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
             recordPlaybackDuration(
                 playbackHistorySession.finish(
@@ -1174,6 +1434,11 @@ class MusicService : MediaLibraryService(),
         ) {
             updateSandboxKeepWarm()
         }
+        if (player.playbackState == Player.STATE_READY && events.containsAny(
+                Player.EVENT_PLAYBACK_STATE_CHANGED,
+                Player.EVENT_TIMELINE_CHANGED,
+            )
+        ) rejectSuspectedPreview()
         if (events.contains(Player.EVENT_POSITION_DISCONTINUITY)) playbackFailures.resetProgress()
         if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) {
             monitorFailureRecovery()
@@ -1717,6 +1982,7 @@ class MusicService : MediaLibraryService(),
     }
 
     override fun onDestroy() {
+        outputHostsClosing = true
         MusicWidgets.onRefresh = null
         widgetLyricsJob?.cancel()
         widgetProgressJob?.cancel()
@@ -1729,6 +1995,9 @@ class MusicService : MediaLibraryService(),
         periodicSnapshotJob?.cancel()
         playbackRestoreJob?.cancel()
         playbackSnapshotJob?.cancel()
+        if (::dlnaOutputSession.isInitialized) dlnaOutputSession.close()
+        lanPeerRuntime.close()
+        miPlaySession.close()
         artistLogoPrefetchJob?.cancel()
         automaticCachePlayback.reset()
         if (::playbackHistoryReporter.isInitialized) {
@@ -1825,6 +2094,7 @@ class MusicService : MediaLibraryService(),
     private fun applyAudioOutputMode(mode: AudioOutputMode, force: Boolean = false) {
         if (!force && audioOutputMode == mode) return
         audioOutputMode = mode
+        mutableAudioOutputMode.value = mode
         autoMixController.resetForQualityChange()
         audioPlayer.reset()
         val deck = player.activeDeck
@@ -2025,11 +2295,67 @@ class MusicService : MediaLibraryService(),
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
 
+    /** Rejects a 30-second preview after Media3 has learned the actual stream duration. */
+    private fun rejectSuspectedPreview() {
+        if (isRefreshingPlaybackSource || sourceRecoveryJob?.isActive == true || !::player.isInitialized) return
+        val item = player.currentMediaItem ?: return
+        val metadata = item.metadata ?: return
+        if (metadata.isLocal || metadata.isPodcast) return
+        val actualDurationMs = player.duration
+        if (!PreviewDurationPolicy.isSuspectedPreview(actualDurationMs, metadata.duration)) return
+
+        val mediaId = item.mediaId
+        val source = mediaUriProvider.resolvedMediaSource(mediaId)
+        val failedCacheKey = source?.cacheKey
+        val resumePlayback = player.playWhenReady
+        Timber.tag("MusicService").w(
+            "Rejecting suspected preview: mediaId=%s actualDurationMs=%s expectedDurationMs=%s source=%s",
+            mediaId, actualDurationMs, metadata.duration, source?.resolution?.actualAudioProviderId,
+        )
+        if (source != null && mediaUriProvider.rejectCurrentSource(mediaId)) {
+            // Pause before the replacement is prepared, but preserve the user's play intent.
+            player.pause()
+            if (scheduleSourceRecovery(
+                    qualityFallback = true,
+                    failedCacheKey = failedCacheKey,
+                    resumePlayback = resumePlayback,
+                )
+            ) return
+        }
+        skipRejectedPreview()
+    }
+
+    private fun skipRejectedPreview() {
+        if (!skipUnavailableTracks) {
+            pauseFailedPlayback("当前音源疑似仅提供试听片段，已停止播放")
+            return
+        }
+        val limitReached = playbackFailures.recordFailure()
+        if (limitReached) {
+            Toast.makeText(context, "播放失败，已连续跳过多首歌曲", Toast.LENGTH_LONG).show()
+            player.pause()
+            player.stop()
+            return
+        }
+        val nextIndex = player.nextMediaItemIndex
+        if (nextIndex in 0 until player.mediaItemCount && nextIndex != player.currentMediaItemIndex) {
+            val nextItem = player.getMediaItemAt(nextIndex)
+            playbackFailures.expectAutomaticSkip(nextItem.queueEntryId ?: nextItem.mediaId)
+            player.seekToDefaultPosition(nextIndex)
+            player.prepare()
+        } else {
+            player.pause()
+            player.stop()
+            Toast.makeText(context, "播放结束，当前歌曲仅有试听片段", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun scheduleSourceRecovery(
         qualityFallback: Boolean = false,
         failedCacheKey: String? = null,
         preserveCache: Boolean = false,
         temporaryFailure: Boolean = false,
+        resumePlayback: Boolean? = null,
     ): Boolean {
         val mediaItem = player.currentMediaItem ?: return false
         val mediaId = mediaItem.mediaId.takeIf(String::isNotBlank) ?: return false
@@ -2103,7 +2429,11 @@ class MusicService : MediaLibraryService(),
                     removedEntries,
                 )
                 // Honor seeking and playback intent received during asynchronous cache cleanup.
-                refreshPlaybackSource(index, player.currentPosition.coerceAtLeast(0L), player.playWhenReady)
+                refreshPlaybackSource(
+                    index,
+                    player.currentPosition.coerceAtLeast(0L),
+                    resumePlayback ?: player.playWhenReady,
+                )
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -2144,6 +2474,18 @@ class MusicService : MediaLibraryService(),
             // A completed loop allows one fresh retry without reopening rejected source bytes.
             stallRecoveryAttempts = 0
             temporaryRecoveryAttempts = 0
+        }
+        val activeRenderer = if (::dlnaOutputSession.isInitialized) dlnaOutputSession.state.value.renderer else null
+        if (activeRenderer != null && mediaItem != null && mediaItem.mediaId != dlnaRemoteMediaId) {
+            scope.launch {
+                if (!dlnaOutputSession.connect(activeRenderer)) {
+                    onRemotePlaybackEnded(
+                        resumeLocal = true,
+                        positionMs = player.currentPosition.coerceAtLeast(0L),
+                        wasPlaying = dlnaResumeWasPlaying,
+                    )
+                }
+            }
         }
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
             reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {

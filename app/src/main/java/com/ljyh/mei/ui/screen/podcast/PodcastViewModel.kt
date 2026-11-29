@@ -8,6 +8,7 @@ import com.ljyh.mei.source.shared.OnlinePodcastDetail as PodcastDetail
 import com.ljyh.mei.source.shared.OnlinePodcastHome as PodcastHome
 import com.ljyh.mei.source.shared.OnlinePodcastPage as PodcastPage
 import com.ljyh.mei.source.shared.OnlinePodcastProgramPage as PodcastProgramPage
+import com.ljyh.mei.source.shared.OnlineRadioStation
 import com.ljyh.mei.source.shared.SharedOnlineRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,9 +22,11 @@ enum class PodcastTab {
 }
 
 data class PodcastUiState(
+    val providerId: String? = null,
     val isSignedIn: Boolean = false,
     val isLoading: Boolean = true,
     val home: PodcastHome? = null,
+    val radioSections: List<com.ljyh.mei.source.shared.OnlineRadioSection> = emptyList(),
     val selectedCategoryId: String? = null,
     val categoryPodcasts: List<Podcast> = emptyList(),
     val error: String? = null,
@@ -59,10 +62,17 @@ class PodcastViewModel internal constructor(
     private val _state = MutableStateFlow(PodcastUiState(selectedTab = initialTab))
     val state = _state.asStateFlow()
 
+    suspend fun openRadioStation(station: OnlineRadioStation): Boolean {
+        if (providerId != com.ljyh.mei.source.api.ProviderIds.APPLE_MUSIC || station.contentType != "stations") return false
+        if (!Regex("[A-Za-z0-9._-]{1,128}").matches(station.resourceId)) return false
+        return repository.openWebPage("station:${station.resourceId}")
+    }
+
     init {
         viewModelScope.launch { repository.sessionChanges.collect { owner ->
             if (owner.isBlank()) _state.value = PodcastUiState(isLoading = false)
             else {
+                _state.value = _state.value.copy(providerId = owner, radioSections = emptyList())
                 refresh()
                 val profile = runCatching { repository.accountProfileRecord() }
                 repository.features().ensureCurrent()
@@ -88,17 +98,33 @@ class PodcastViewModel internal constructor(
     private fun refreshDiscover() {
         viewModelScope.launch {
             _state.value = _state.value.copy(isLoading = true, error = null)
-            runCatching { repository.podcastHome() }
-                .onSuccess {
-                    _state.value = _state.value.copy(
-                        isLoading = false,
-                        home = it,
-                        selectedCategoryId = null,
-                        categoryPodcasts = emptyList(),
-                        error = null,
-                    )
-                }
-                .onFailure { _state.value = _state.value.copy(isLoading = false, error = it.message) }
+            if (repository.providerId == com.ljyh.mei.source.api.ProviderIds.APPLE_MUSIC) {
+                runCatching { repository.radioSections() }
+                    .onSuccess {
+                        _state.value = _state.value.copy(
+                            isLoading = false,
+                            home = null,
+                            radioSections = it,
+                            selectedCategoryId = null,
+                            categoryPodcasts = emptyList(),
+                            error = null,
+                        )
+                    }
+                    .onFailure { _state.value = _state.value.copy(isLoading = false, error = it.message) }
+            } else {
+                runCatching { repository.podcastHome() }
+                    .onSuccess {
+                        _state.value = _state.value.copy(
+                            isLoading = false,
+                            home = it,
+                            radioSections = emptyList(),
+                            selectedCategoryId = null,
+                            categoryPodcasts = emptyList(),
+                            error = null,
+                        )
+                    }
+                    .onFailure { _state.value = _state.value.copy(isLoading = false, error = it.message) }
+            }
         }
     }
 

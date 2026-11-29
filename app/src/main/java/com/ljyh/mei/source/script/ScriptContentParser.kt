@@ -31,7 +31,8 @@ internal class ScriptContentParser(
         return Track(TrackRef(providerId, text(value, "trackId", 2048)), text(value, "title", 1000), artists, album,
             optionalLong(value, "durationMs") ?: 0L, artwork(value), optionalText(value, "isrc", 100),
             optionalText(value, "version", 1000), optionalBoolean(value, "explicit") ?: false,
-            hasAlternateVersion = optionalBoolean(value, "hasAlternateVersion") ?: false)
+            hasAlternateVersion = optionalBoolean(value, "hasAlternateVersion") ?: false,
+            explicitKnown = value.has("explicit") && !value.get("explicit").isJsonNull)
     }
 
     private suspend fun legacyTrack(value: JsonObject): Track {
@@ -44,7 +45,8 @@ internal class ScriptContentParser(
         val duration = value.get("durationMs")?.asLong ?: 0L
         if (duration < 0 || artists.any { it.length > 1000 }) invalid()
         return Track(TrackRef(providerId, trackId), title, artists.map { SourceArtist(it) }, SourceAlbum(album), duration,
-            artwork(value), value.get("isrc")?.asString, value.get("version")?.asString, value.get("explicit")?.asBoolean ?: false)
+            artwork(value), value.get("isrc")?.asString, value.get("version")?.asString, value.get("explicit")?.asBoolean ?: false,
+            explicitKnown = value.has("explicit") && !value.get("explicit").isJsonNull)
     }
 
     suspend fun album(value: JsonObject): SourceAlbumInfo = SourceAlbumInfo(
@@ -114,7 +116,7 @@ internal class ScriptContentParser(
                 optionalArray(section, "cards", if (layout == SourceFeedLayout.HERO) 30 else 100)
                     .map { card(it.asJsonObject, layout, expected) }.also { cards ->
                         if (cards.isNotEmpty() && layout == SourceFeedLayout.TRACKS || cards.map { it.id }.distinct().size != cards.size) invalid()
-                    })
+                    }, optionalText(section, "subtitle", 1000))
         }
         if (sections.map { it.id }.distinct().size != sections.size) invalid()
         val categories = optionalArray(value, "categories", 100).map { element ->
@@ -189,7 +191,8 @@ internal class ScriptContentParser(
         val revision = optionalText(value, "sessionRevision", 4096).orEmpty()
         val digest = java.security.MessageDigest.getInstance("SHA-256").digest("$version|$accountId|$revision".toByteArray())
             .joinToString("") { "%02x".format(it) }
-        return SourceAccount(SourceAccountRef(instanceId, ProviderAccountId(accountId)), text(value, "displayName", 1000), artwork(value, "avatarUrl"), digest)
+        return SourceAccount(SourceAccountRef(instanceId, ProviderAccountId(accountId)), text(value, "displayName", 1000),
+            artwork(value, "avatarUrl"), digest, optionalText(value, "statusText", 512))
     }
 
     suspend fun <T> page(value: JsonObject, request: PageRequest, parse: suspend (JsonObject) -> T): SourcePage<T> {

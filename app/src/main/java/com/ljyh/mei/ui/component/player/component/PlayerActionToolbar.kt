@@ -3,6 +3,7 @@ package com.ljyh.mei.ui.component.player.component
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,11 +29,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.Role
@@ -63,6 +66,7 @@ fun PlayerActionToolbar(
     queueVisible: Boolean = false,
     onLyricClick: () -> Unit,
     onPlaylistClick: () -> Unit,
+    onOutputClick: () -> Unit,
     onSleepTimerClick: () -> Unit,
     onAddToPlaylistClick: () -> Unit,
     onDownloadClick: () -> Unit,
@@ -116,6 +120,20 @@ fun PlayerActionToolbar(
                         pressedAlpha = pressedAlpha,
                         onClick = { playerConnection.switchPlayMode() },
                     )
+                }
+
+                PlayerAction.AUDIO_OUTPUT -> {
+                    ShadowedIconButton(
+                        pressedAlpha = pressedAlpha,
+                        onClick = onOutputClick,
+                    ) {
+                        Image(
+                            painter = painterResource(com.ljyh.mei.R.drawable.ic_nowplaying_fullscreen_cast),
+                            contentDescription = stringResource(action.labelRes),
+                            modifier = Modifier.size(28.dp),
+                            colorFilter = ColorFilter.tint(Color.White),
+                        )
+                    }
                 }
 
                 PlayerAction.QUEUE -> {

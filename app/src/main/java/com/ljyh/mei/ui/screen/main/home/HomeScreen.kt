@@ -5,4 +5,4 @@ import com.ljyh.mei.ui.screen.source.SourceFeedScreen
 import com.ljyh.mei.source.api.FeedKind
 
 @Composable
-fun HomeScreen() = SourceFeedScreen("首页", FeedKind.HOME)
+fun HomeScreen() = SourceFeedScreen("主页", FeedKind.HOME)

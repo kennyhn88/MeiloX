@@ -58,12 +58,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ljyh.mei.R
 import com.ljyh.mei.data.model.MediaMetadata
 import com.ljyh.mei.data.model.metadata
+import com.ljyh.mei.constants.MotionArtworkKey
+import com.ljyh.mei.constants.OriginalCoverKey
 import com.ljyh.mei.playback.PrivateFmMode
 import com.ljyh.mei.source.script.sourceTrackArtwork
+import com.ljyh.mei.utils.fullResolutionCover
+import com.ljyh.mei.utils.rememberPreference
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCombinedBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
 
 internal val LocalPlayerArtwork = staticCompositionLocalOf<Pair<String, Painter>?> { null }
+internal val LocalPlayerMotionArtwork = staticCompositionLocalOf<String?> { null }
 
 internal val LocalPlayerLyricsRequest = staticCompositionLocalOf<MutableState<Boolean>?> { null }
 
@@ -179,6 +184,14 @@ fun BottomSheetPlayer(
     val overlayHandler = rememberOverlayHandler(stateContainer)
 
     val currentMetadata = stateContainer.mediaMetadata.value
+    val originalCover by rememberPreference(OriginalCoverKey, false)
+    val motionArtworkEnabled by rememberPreference(MotionArtworkKey, true)
+    val motionArtwork by playerViewModel.motionArtwork.collectAsStateWithLifecycle()
+    LaunchedEffect(motionArtworkEnabled, currentMetadata?.trackRef) {
+        if (motionArtworkEnabled) playerViewModel.resolveAppleMotionArtwork(currentMetadata?.trackRef)
+        else playerViewModel.clearMotionArtwork(retryUnavailable = true)
+    }
+    val motionArtworkUrl = motionArtwork?.takeIf { it.trackRef == currentMetadata?.trackRef }?.videoUrl
     val upcomingMixTrack by playerConnection.upcomingAutoMixTrack.collectAsStateWithLifecycle()
     val mixTracks by playerConnection.autoMixTracks.collectAsStateWithLifecycle()
     val mixStatus = playerConnection.autoMixStatus.collectAsStateWithLifecycle()
@@ -210,10 +223,11 @@ fun BottomSheetPlayer(
         .distinctBy { it.coverUrl }
     val artworks = coverTracks.associate { track ->
         val url = track.coverUrl
+        val imageUrl = if (originalCover) url.fullResolutionCover() else url
         url to key(url) {
             rememberAsyncImagePainter(
                 ImageRequest.Builder(context)
-                    .data(url)
+                    .data(imageUrl)
                     .sourceTrackArtwork(track.trackRef)
                     .size(1440)
                     .precision(Precision.INEXACT)
@@ -256,6 +270,7 @@ fun BottomSheetPlayer(
         LocalPlayerSheet provides sheetLayers,
         LocalPlayerSheetPresentation provides presentation,
         LocalPlayerArtwork provides artwork,
+        LocalPlayerMotionArtwork provides motionArtworkUrl,
         LocalAutoMixVisuals provides mixVisuals,
         LocalAutoMixArtworkFrame provides mixArtwork,
         LocalAutoMixUpcomingArtwork provides upcomingArtworkMetadata,

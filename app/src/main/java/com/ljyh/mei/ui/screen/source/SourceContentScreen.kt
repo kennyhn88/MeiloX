@@ -800,6 +800,7 @@ private fun SourceArtistDetail(
         val showHeaderShimmer = state.detail == null && state.loading
         ArtistDetailPageLayout(title = state.title, background = background, scrollState = scroll,
             coverUrl = state.artworkUrl.takeUnless { showHeaderShimmer }.orEmpty(),
+            motionVideoUrl = state.artistMotionVideoUrl.takeIf { ref.providerId == "applemusic" },
             landscape = landscape, popularSongsHeightPx = popularHeightPx, onBack = nav::navigateUp,
             header = { _ ->
                 if (showHeaderShimmer) ArtistHeaderShimmer(landscape) else ArtistDetailHeader(

@@ -1,5 +1,8 @@
 package com.ljyh.mei.source
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import com.ljyh.mei.source.api.*
 import com.ljyh.mei.data.model.toMediaMetadata
 import com.ljyh.mei.ui.model.MoreAction
@@ -16,6 +19,7 @@ import com.ljyh.mei.ui.screen.search.searchableProviders
 import com.ljyh.mei.ui.screen.search.sourceSearchHasMore
 import com.ljyh.mei.ui.screen.search.supportedSourceSearchType
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.*
@@ -23,6 +27,29 @@ import org.junit.Test
 import okhttp3.RequestBody.Companion.toRequestBody
 
 class SourceResolutionTest {
+    @Test fun appleMusicDefaultsMigrateToTheScriptInstanceAndRemainOneTime() = runTest {
+        val preferences = SourcePreferences(MemoryPreferences())
+        val fallbackInstance = ProviderInstanceId.scriptDefault(ProviderIds.KULAO_LX).value
+        preferences.update { it.copy(autoFallbackEnabled = false,
+            fallbackOrder = listOf(ProviderIds.KULAO_LX, "manual:source"),
+            preferredBrowseProvider = ProviderIds.NETEASE, preferredSearchProvider = ProviderIds.NETEASE) }
+
+        preferences.ensureAppleMusicDefaults(fallbackInstance)
+        val migrated = preferences.snapshot()
+        assertTrue(migrated.autoFallbackEnabled)
+        assertEquals(listOf(fallbackInstance, "manual:source"), migrated.fallbackOrder)
+        assertEquals(ProviderIds.APPLE_MUSIC, migrated.preferredBrowseProvider)
+        assertEquals(ProviderIds.APPLE_MUSIC, migrated.preferredSearchProvider)
+
+        preferences.update { it.copy(autoFallbackEnabled = false, fallbackOrder = listOf("manual:later"),
+            preferredBrowseProvider = ProviderIds.NETEASE) }
+        preferences.ensureAppleMusicDefaults(fallbackInstance)
+        val afterManualEdit = preferences.snapshot()
+        assertFalse(afterManualEdit.autoFallbackEnabled)
+        assertEquals(listOf("manual:later"), afterManualEdit.fallbackOrder)
+        assertEquals(ProviderIds.NETEASE, afterManualEdit.preferredBrowseProvider)
+    }
+
     @Test fun appleArtistIdentityRequiresTwoDistinctCorroboratedRecordings() {
         val first = artistEvidenceSong("one", "爱如火", 204_705L)
         val second = artistEvidenceSong("two", "谁能给我爱", 184_487L)
@@ -1588,6 +1615,10 @@ class SourceResolutionTest {
     }
     private val original = track("original")
     private fun track(provider: String, title: String = "Song", duration: Long = 200_000) = Track(TrackRef(provider, "same:id/雪"), title, listOf(SourceArtist("Artist")), SourceAlbum("Album"), duration)
+    private class MemoryPreferences : DataStore<Preferences> {
+        override val data = MutableStateFlow(emptyPreferences())
+        override suspend fun updateData(transform: suspend (Preferences) -> Preferences) = transform(data.value).also { data.value = it }
+    }
     private class Provider(override val id: String, val candidate: Track, val failure: SourceErrorCode? = null) : MusicProvider, CatalogCapability, PlaybackCapability {
         override val displayName = id
         override val capabilities = setOf(SourceCapability.SEARCH, SourceCapability.TRACK, SourceCapability.PLAYBACK)
@@ -1610,6 +1641,7 @@ class SourceResolutionTest {
         private val supportedProvider: String = "original",
         private val failure: SourceErrorCode? = null,
         override val status: SourceStatus = SourceStatus.READY,
+        override val instanceId: ProviderInstanceId = ProviderInstanceId(id),
     ) : MusicProvider, PlaybackCapability, OriginalTrackPlaybackCapability {
         override val displayName = id
         override val capabilities = setOf(SourceCapability.PLAYBACK)
@@ -1672,6 +1704,23 @@ class SourceResolutionTest {
         }
         assertTrue(lx.calls.isEmpty())
         assertTrue(disabled.calls.isEmpty())
+    }
+
+    @Test fun appleCatalogTrackCanUseAnEnabledPlaybackOnlyFallbackWithoutChangingItsIdentity() = runTest {
+        val appleTrack = Track(TrackRef("applemusic", "123456789"), "Song", listOf(SourceArtist("Artist")),
+            SourceAlbum("Album"), 180_000)
+        val apple = Provider("applemusic", appleTrack, SourceErrorCode.UNAVAILABLE)
+        val fallbackInstance = ProviderInstanceId.scriptDefault(ProviderIds.KULAO_LX)
+        val lx = PlaybackOnlyProvider(ProviderIds.KULAO_LX, supportedProvider = "applemusic", instanceId = fallbackInstance)
+        val settings = SourceSettings(autoFallbackEnabled = true, fallbackOrder = listOf(fallbackInstance.value))
+
+        val result = resolver(listOf(apple, lx), settings).resolve(appleTrack, "lossless")
+
+        assertEquals(listOf(appleTrack to "lossless"), lx.calls)
+        assertEquals(appleTrack.ref, result.originTrackRef)
+        assertEquals(TrackRef(ProviderIds.KULAO_LX, TrackRefCodec.encode(appleTrack.ref)), result.resolvedTrackRef)
+        assertEquals(ProviderIds.KULAO_LX, result.actualAudioProviderId)
+        assertEquals(CachePolicy.NO_STORE, result.resource.cachePolicy)
     }
 
     @Test fun explicitOrderIncludesPlaybackOnlyAndOriginalAtTheirConfiguredPositions() = runTest {
