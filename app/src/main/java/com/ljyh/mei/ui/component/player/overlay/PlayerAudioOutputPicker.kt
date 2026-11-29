@@ -224,7 +224,7 @@ private fun LegacyPlayerAudioOutputPicker(service: MusicService, onDismiss: () -
         GlasmioGroupedList {
             GlasmioListRow(
                 title = stringResource(R.string.player_output_open_bluetooth),
-                systemName = "bluetooth",
+                systemName = "antenna.radiowaves.left.and.right",
                 showTopSeparator = false,
                 showDisclosure = false,
                 onClick = {
