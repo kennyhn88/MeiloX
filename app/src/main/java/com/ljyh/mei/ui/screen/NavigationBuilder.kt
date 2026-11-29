@@ -488,7 +488,10 @@ fun navigationEntry(
         }
         path == Screen.Podcasts.route -> PodcastScreen(isNavigationTab = isNavigationTab)
         path == Screen.CloudMusic.route -> CloudMusicScreen(isNavigationTab = isNavigationTab)
-        path == Screen.Search.route -> SearchLandingScreen()
+        path == Screen.Search.route -> {
+            val navigator = com.ljyh.mei.ui.local.LocalNavController.current
+            SearchLandingScreen(onNavigateBack = if (isNavigationTab) null else ({ navigator.navigateUp() }))
+        }
         path.substringBefore('?') == Screen.PrivateMessages.route -> ConversationsScreen(providerId = sourceFeatureRouteProvider(route))
         path.substringBefore('?') == Screen.OfficialMessages.route -> ConversationsScreen(officialMessages = true, providerId = sourceFeatureRouteProvider(route))
         path.substringBefore('?') == Screen.MessageContacts.route -> MessageContactsScreen(providerId = sourceFeatureRouteProvider(route))

@@ -4,10 +4,16 @@ import io.github.neoruaa.glasmio.scaffold.GlasmioBottomSheetState
 import io.github.neoruaa.glasmio.scaffold.collapsedAnchor
 import io.github.neoruaa.glasmio.scaffold.dismissedAnchor
 import io.github.neoruaa.glasmio.scaffold.expandedAnchor
+import io.github.neoruaa.glasmio.ui.CompactBottomControlSize
 
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.dp
+import com.ljyh.mei.constants.MiniPlayerHeight
+import com.ljyh.mei.constants.MiniPlayerInlineHeight
+import com.ljyh.mei.constants.MiniPlayerInlineVerticalTravel
+import com.ljyh.mei.constants.NavigationBarBottomMargin
+import com.ljyh.mei.constants.NavigationBarSurfaceHeight
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -25,6 +31,15 @@ import org.junit.Test
 class PlayerSheetMotionTest {
     private val mini = Rect(12f, 700f, 388f, 748f)
     private val page = Rect(0f, 0f, 400f, 800f)
+
+    @Test fun compactMiniPlayerSharesSideControlsHeightAndCenter() {
+        val regularTop = -(NavigationBarSurfaceHeight + NavigationBarBottomMargin + MiniPlayerHeight)
+        val inlineTop = regularTop + MiniPlayerInlineVerticalTravel
+        val sideTop = -(NavigationBarSurfaceHeight + CompactBottomControlSize) / 2
+
+        assertEquals(CompactBottomControlSize, MiniPlayerInlineHeight)
+        assertEquals(sideTop, inlineTop)
+    }
 
     @Test fun coverSwipeMustStartInsideAnEnabledVisibleArtworkViewport() {
         val artwork = Rect(40f, 60f, 240f, 260f)

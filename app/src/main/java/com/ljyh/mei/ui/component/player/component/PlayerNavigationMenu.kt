@@ -42,44 +42,46 @@ fun PlayerNavigationMenu(
         }
     } else emptyList()
 
-    GlasmioCascadingMenu(
-        anchorBounds = anchorBounds,
-        menuAnchorState = menuAnchorState,
-        viewportBounds = viewportBounds,
-        title = stringResource(R.string.player_navigation_title),
-        expandedDescription = stringResource(R.string.menu_expanded),
-        collapsedDescription = stringResource(R.string.menu_collapsed),
-        centerHorizontally = true,
-        expandFromAnchor = Alignment.Start,
-        forceBelowAnchor = true,
-        useAccentIcons = false,
-        onDismiss = onDismiss,
-        items = listOf(
-            GlasmioCascadingMenuItem(
-                title = stringResource(R.string.player_navigation_artist),
-                subtitle = artists.joinToString { it.name }.ifBlank { "—" },
-                systemName = "microphone.dynamic.on.stand",
-                enabled = navigableArtists.isNotEmpty(),
-                children = artistItems,
-                onClick = { navigableArtists.singleOrNull()?.let(::openArtist) },
+    PlayerTitleMenuMotion {
+        GlasmioCascadingMenu(
+            anchorBounds = anchorBounds,
+            menuAnchorState = menuAnchorState,
+            viewportBounds = viewportBounds,
+            title = stringResource(R.string.player_navigation_title),
+            expandedDescription = stringResource(R.string.menu_expanded),
+            collapsedDescription = stringResource(R.string.menu_collapsed),
+            centerHorizontally = true,
+            expandFromAnchor = Alignment.Start,
+            forceBelowAnchor = true,
+            useAccentIcons = false,
+            onDismiss = onDismiss,
+            items = listOf(
+                GlasmioCascadingMenuItem(
+                    title = stringResource(R.string.player_navigation_artist),
+                    subtitle = artists.joinToString { it.name }.ifBlank { "—" },
+                    systemName = "microphone.dynamic.on.stand",
+                    enabled = navigableArtists.isNotEmpty(),
+                    children = artistItems,
+                    onClick = { navigableArtists.singleOrNull()?.let(::openArtist) },
+                ),
+                GlasmioCascadingMenuItem(
+                    title = stringResource(R.string.player_navigation_album),
+                    subtitle = album.title.ifBlank { "—" },
+                    systemName = "rectangle.stack",
+                    enabled = album.id > 0 || album.ref?.let(canOpenSourceContent) == true,
+                    onClick = {
+                        val ref = album.ref?.takeIf(canOpenSourceContent)
+                        if (ref != null && onSourceContentClick != null) onSourceContentClick(ref) else onAlbumClick(album.id)
+                    },
+                ),
+                GlasmioCascadingMenuItem(
+                    title = stringResource(R.string.player_navigation_playlist),
+                    subtitle = playlistTitle?.takeIf(String::isNotBlank)
+                        ?: stringResource(R.string.player_action_queue),
+                    systemName = "music.note.list",
+                    onClick = onPlaylistClick,
+                ),
             ),
-            GlasmioCascadingMenuItem(
-                title = stringResource(R.string.player_navigation_album),
-                subtitle = album.title.ifBlank { "—" },
-                systemName = "rectangle.stack",
-                enabled = album.id > 0 || album.ref?.let(canOpenSourceContent) == true,
-                onClick = {
-                    val ref = album.ref?.takeIf(canOpenSourceContent)
-                    if (ref != null && onSourceContentClick != null) onSourceContentClick(ref) else onAlbumClick(album.id)
-                },
-            ),
-            GlasmioCascadingMenuItem(
-                title = stringResource(R.string.player_navigation_playlist),
-                subtitle = playlistTitle?.takeIf(String::isNotBlank)
-                    ?: stringResource(R.string.player_action_queue),
-                systemName = "music.note.list",
-                onClick = onPlaylistClick,
-            ),
-        ),
-    )
+        )
+    }
 }

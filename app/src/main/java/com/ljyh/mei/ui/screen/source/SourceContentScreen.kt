@@ -39,6 +39,8 @@ import com.ljyh.mei.ui.component.playlist.AddToPlaylistSheet
 import com.ljyh.mei.ui.component.playlist.CreatePlaylistSheet
 import com.ljyh.mei.ui.component.playlist.rememberFavoriteTrackIds
 import com.ljyh.mei.ui.component.sheet.rememberMeiloXSheetDismissal
+import com.ljyh.mei.ui.component.item.TrackMenuAnchorState
+import com.ljyh.mei.ui.component.item.rememberTrackMenuAnchorState
 import com.ljyh.mei.ui.component.item.GroupedSongRow
 import com.ljyh.mei.ui.component.item.LandscapeMediaRow
 import com.ljyh.mei.utils.color.ColorExtractionUtils
@@ -94,7 +96,6 @@ import com.ljyh.mei.utils.rememberPreference
 import io.github.neoruaa.glasmio.core.swipeBackExcluded
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.glass.rememberGlasmioMenuAnchorState
-import io.github.neoruaa.glasmio.glass.GlasmioMenuAnchorState
 import com.ljyh.mei.ui.component.item.TrackMenuTrigger
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.scaffold.GlasmioHeaderAction
@@ -156,7 +157,7 @@ internal fun LazyListScope.sourceContentItems(
     onMore: (Track, Rect) -> Unit,
     keyPrefix: String = "source",
     firstItemTopPadding: Dp = 10.dp,
-    menuAnchorState: GlasmioMenuAnchorState,
+    menuAnchorState: TrackMenuAnchorState,
     subtitle: @Composable (SourceItem) -> String = { sourceItemSubtitle(it) },
 ) {
     val tracks = items.filterIsInstance<SourceItem.TrackItem>().map { it.track }
@@ -257,7 +258,7 @@ fun SourceContentScreen(ref: ContentRef, viewModel: SourceContentViewModel = hil
     val contentRevision by viewModel.contentRevision.collectAsState()
     val nav = LocalNavController.current
     var menu by remember(ref) { mutableStateOf<Pair<Track, Rect>?>(null) }
-    val trackMenuAnchor = rememberGlasmioMenuAnchorState()
+    val trackMenuAnchor = rememberTrackMenuAnchorState()
     val savedResetRevision = contentRevision.takeUnless { ref is ArtistRef }
     var saved by remember(ref, state.providerVersion, state.accountRevision, savedResetRevision) { mutableStateOf<Boolean?>(null) }
     var savedLoading by remember(ref, state.providerVersion, state.accountRevision, contentRevision) { mutableStateOf(false) }
@@ -704,7 +705,7 @@ private fun SourceArtistDetail(
     onFollow: () -> Unit,
     onPlay: (List<Track>, Int) -> Unit,
     onMore: (Track, Rect) -> Unit,
-    menuAnchorState: GlasmioMenuAnchorState,
+    menuAnchorState: TrackMenuAnchorState,
 ) {
     val nav = LocalNavController.current
     val player = LocalPlayerConnection.current
@@ -735,7 +736,8 @@ private fun SourceArtistDetail(
             background.seedColor ?: Color.Gray, background.color, background.endColor) }
         val songSection: @Composable () -> Unit = {
             if (tracks.isNotEmpty()) {
-                SectionTitle(stringResource(R.string.artist_hot_songs), onClick = onAllSongs)
+                SectionTitle(stringResource(R.string.artist_hot_songs), onClick = onAllSongs,
+                    topPadding = if (!landscape && albums.isNotEmpty()) 12.dp else 20.dp)
                 tracks.take(10).forEachIndexed { index, track ->
                     Column(Modifier.padding(horizontal = 20.dp)) {
                         DetailTrackRow(track.toMediaMetadata(), index + 1, showArtwork = true,
@@ -751,7 +753,7 @@ private fun SourceArtistDetail(
             if (albums.isNotEmpty() || state.albumsHasMore || state.albumsError != null || state.albumsLoading) {
                 Column {
                     SectionTitle(stringResource(R.string.artist_albums), onClick = onAllAlbums,
-                        landscape = landscape, topPadding = 16.dp)
+                        landscape = landscape, topPadding = if (landscape) 16.dp else 24.dp)
                     LazyRow(contentPadding = glasmioHorizontalContentPadding(PaddingValues(horizontal = if (landscape)
                         com.ljyh.mei.constants.DetailPageHorizontalPadding else 20.dp)),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -802,8 +804,8 @@ private fun SourceArtistDetail(
             coverUrl = state.artworkUrl.takeUnless { showHeaderShimmer }.orEmpty(),
             motionVideoUrl = state.artistMotionVideoUrl.takeIf { ref.providerId == "applemusic" },
             landscape = landscape, popularSongsHeightPx = popularHeightPx, onBack = nav::navigateUp,
-            header = { _ ->
-                if (showHeaderShimmer) ArtistHeaderShimmer(landscape) else ArtistDetailHeader(
+            header = { titleModifier ->
+                if (showHeaderShimmer) ArtistHeaderShimmer(landscape, titleModifier) else ArtistDetailHeader(
                     name = state.title, subtitle = subtitle, cover = state.artworkUrl, accent = accent,
                     canPlayHotSongs = tracks.isNotEmpty() && player != null,
                     isFollowed = followed == true, isFollowLoading = followLoading,
@@ -811,7 +813,8 @@ private fun SourceArtistDetail(
                     onPlayHotSongs = { if (tracks.isNotEmpty()) onPlay(tracks, 0) },
                     onFollowClick = onFollow,
                     landscape = landscape, canFollow = canFollow,
-                    artistLogo = state.artistLogo.takeIf { artist?.ref == ref })
+                    artistLogo = state.artistLogo.takeIf { artist?.ref == ref },
+                    titleModifier = titleModifier)
             }, latestRelease = latestRelease, songSection = songSection, albumSection = albumSection,
             popularSongs = popularSongs, footer = {
                 state.error?.let { error -> item("artist-error") {
@@ -887,7 +890,7 @@ fun SourceArtistCatalogScreen(ref: ArtistRef, albums: Boolean, viewModel: Source
     var query by rememberSaveable(ref, albums, stateSaver = androidx.compose.ui.text.input.TextFieldValue.Saver) { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue()) }
     var searchActive by remember(ref, albums) { mutableStateOf(false) }
     var menu by remember(ref) { mutableStateOf<Pair<Track, Rect>?>(null) }
-    val trackMenuAnchor = rememberGlasmioMenuAnchorState()
+    val trackMenuAnchor = rememberTrackMenuAnchorState()
     val tracks = state.items.filterIsInstance<SourceItem.TrackItem>().map { it.track }
     val records = state.sections.flatMap { it.items }.filterIsInstance<SourceItem.AlbumItem>().map { it.album }
     val visibleTracks = remember(tracks, query.text) { sourceDetailMatches(tracks, query.text) }
@@ -986,7 +989,8 @@ fun SourceArtistCatalogScreen(ref: ArtistRef, albums: Boolean, viewModel: Source
                     detail = stringResource(R.string.playlist_song_count, album.trackCount),
                     onClick = { navigateSourceContent(nav, album.ref) },
                     modifier = Modifier.padding(horizontal = if (landscape) 32.dp else 20.dp),
-                    album = "", favorite = saved, showDivider = album != visibleAlbums.lastOrNull())
+                    album = "", favorite = saved, showDivider = album != visibleAlbums.lastOrNull(),
+                    prioritizeDetail = true)
             }
             state.albumsError?.let { error -> item("catalog-albums-error") {
                 GlasmioListRow(sourceErrorMessage(error), trailing = { Text(stringResource(R.string.retry)) },

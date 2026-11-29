@@ -1,6 +1,7 @@
 package com.ljyh.mei.ui.screen.local
 
 import android.net.Uri
+import com.ljyh.mei.ui.component.item.rememberTrackMenuAnchorState
 import com.ljyh.mei.ui.component.home.homeArtworkBorder
 import com.ljyh.mei.ui.navigation.MeiloXLoadingPage
 import androidx.compose.ui.geometry.Rect
@@ -81,7 +82,6 @@ import io.github.neoruaa.glasmio.ui.GlasmioIconButton
 import io.github.neoruaa.glasmio.ui.GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
-import io.github.neoruaa.glasmio.glass.rememberGlasmioMenuAnchorState
 import com.ljyh.mei.ui.navigation.MeiloXPinnedPage
 import io.github.neoruaa.glasmio.icons.SfIcon
 import com.ljyh.mei.ui.local.LocalNavController
@@ -123,7 +123,7 @@ fun LocalSongListScreen(
         songs.map { it.toMediaMetadata() }
     }
     var actionAnchor by remember { mutableStateOf<Rect?>(null) }
-    val trackMenuAnchor = rememberGlasmioMenuAnchorState()
+    val trackMenuAnchor = rememberTrackMenuAnchorState()
     var shareTrack by remember { mutableStateOf<MediaMetadata?>(null) }
     var actionTrack by remember { mutableStateOf<MediaMetadata?>(null) }
     val coverUrl = remember(songs) {
@@ -250,7 +250,7 @@ fun LocalSongListScreen(
             TrackActionMenu(
                 targetTrack = track,
                 anchorBounds = actionAnchor,
-                menuAnchorState = trackMenuAnchor,
+                menuAnchorState = trackMenuAnchor.sourceFor(actionAnchor),
                 onShare = if (track.isLocal || track.isPodcast) null else ({ shareTrack = track }),
                 onDismiss = { actionTrack = null },
                 artistActions = track.artists.map { it.name }.filter(String::isNotBlank).distinct()

@@ -75,10 +75,11 @@ internal fun LandscapeMediaRow(
     isCurrentTrack: Boolean = false,
     showPressIndication: Boolean = false,
     fullWidthTrackPress: Boolean = false,
-    menuAnchorState: GlasmioMenuAnchorState? = null,
+    menuAnchorState: TrackMenuAnchorState? = null,
     trackRef: TrackRef? = null,
     copyNamesOnLongPress: Boolean = false,
     hasAlternateVersion: Boolean = false,
+    prioritizeDetail: Boolean = false,
 ) {
     val colors = LocalGlassColors.current
     if (!landscape) {
@@ -104,6 +105,7 @@ internal fun LandscapeMediaRow(
             trackRef = trackRef,
             copyNamesOnLongPress = copyNamesOnLongPress,
             hasAlternateVersion = hasAlternateVersion,
+            prioritizeDetail = prioritizeDetail,
         )
         return
     }
@@ -199,10 +201,11 @@ internal fun PortraitMediaRow(
     isCurrentTrack: Boolean = false,
     showPressIndication: Boolean = false,
     fullWidthTrackPress: Boolean = false,
-    menuAnchorState: GlasmioMenuAnchorState? = null,
+    menuAnchorState: TrackMenuAnchorState? = null,
     trackRef: TrackRef? = null,
     copyNamesOnLongPress: Boolean = false,
     hasAlternateVersion: Boolean = false,
+    prioritizeDetail: Boolean = false,
 ) {
     val colors = LocalGlassColors.current
     val alternateVersionAction = trackAlternateVersionAction(trackRef, title, hasAlternateVersion)
@@ -259,7 +262,15 @@ internal fun PortraitMediaRow(
                                 if (alternateVersionAction != null) {
                                     AlternateVersionBadge(onClick = alternateVersionAction.onBadgeClick)
                                 }
-                                if (subtitle.isNotBlank()) MediaRowName(
+                                if (prioritizeDetail && artist.isNotBlank() && detail.isNotBlank() && suffix.isNullOrBlank()) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(artist, Modifier.weight(1f, fill = false),
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 17.sp),
+                                            color = colors.secondaryContent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(" · $detail", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 17.sp),
+                                            color = colors.secondaryContent, maxLines = 1, softWrap = false)
+                                    }
+                                } else if (subtitle.isNotBlank()) MediaRowName(
                                     text = subtitle,
                                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 17.sp),
                                     color = colors.secondaryContent,
@@ -341,7 +352,7 @@ internal fun MediaRowName(
 private fun MediaRowMenuButton(
     offset: Modifier,
     iconSize: Dp,
-    menuAnchorState: GlasmioMenuAnchorState?,
+    menuAnchorState: TrackMenuAnchorState?,
     onMore: (Rect) -> Unit,
 ) {
     TrackMenuTrigger(menuAnchorState, onMore) { trigger, openMenu ->

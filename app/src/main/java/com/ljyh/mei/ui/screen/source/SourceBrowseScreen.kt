@@ -1,11 +1,11 @@
 package com.ljyh.mei.ui.screen.source
 
+import com.ljyh.mei.ui.component.item.TrackMenuAnchorState
+import com.ljyh.mei.ui.component.item.rememberTrackMenuAnchorState
 import com.ljyh.mei.ui.component.item.trackPressViewport
 import com.ljyh.mei.ui.component.home.homeArtworkBorder
 import android.graphics.RenderEffect as AndroidRenderEffect
-import android.graphics.Shader
 import android.net.Uri
-import android.os.Build
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -99,8 +99,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -137,7 +135,6 @@ import com.ljyh.mei.utils.TimeUtils.formatDuration
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.ui.GlasmioSearchBar
 import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
-import io.github.neoruaa.glasmio.scaffold.rememberGlasmioHeaderScrollEdge
 import kotlinx.coroutines.delay
 import com.ljyh.mei.constants.HomeRowHorizontalPadding
 import com.ljyh.mei.constants.HomeSectionSpacing
@@ -194,9 +191,6 @@ import com.ljyh.mei.ui.screen.search.libraryProviders
 import com.ljyh.mei.ui.screen.playlist.component.TrackItemShimmer
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.core.swipeBackExcluded
-import io.github.neoruaa.glasmio.glass.GlasmioMenuAnchorState
-import io.github.neoruaa.glasmio.glass.createAnimatedBlurComposeRenderEffect
-import io.github.neoruaa.glasmio.glass.rememberGlasmioMenuAnchorState
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import io.github.neoruaa.glasmio.scaffold.GlasmioPullToRefreshBox
@@ -205,7 +199,8 @@ import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
 import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
 import io.github.neoruaa.glasmio.ui.GlasmioCard
-import io.github.neoruaa.glasmio.scaffold.rememberGlasmioHeaderCollapseState
+import com.ljyh.mei.ui.navigation.meiloxLargeTitleMotion
+import com.ljyh.mei.ui.navigation.rememberMeiloXTitleCollapseState
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioHeaderScrollEdgeState
 import com.ljyh.mei.ui.screen.main.home.HomeShimmer
 
@@ -240,7 +235,7 @@ fun SourceFeedScreen(
         expandedDiscoverSectionId = null
     }
     val selection = remember(selectedId) { mutableStateOf<Pair<Track, Rect>?>(null) }
-    val trackMenuAnchor = rememberGlasmioMenuAnchorState()
+    val trackMenuAnchor = rememberTrackMenuAnchorState()
     val listState = rememberSaveable(kind, selectedId, categoryId, saver = LazyListState.Saver) { LazyListState() }
     val nav = LocalNavController.current
     val bottom = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
@@ -316,11 +311,10 @@ fun SourceFeedScreen(
         val device = rememberDeviceInfo()
         val discoverColumns = if (device.isTablet) ((maxWidth - 20.dp) / 176.dp).toInt().coerceAtLeast(1) else 2
         val refreshing = state.providerId == selectedId && state.refreshing
-        val collapseState = rememberGlasmioHeaderCollapseState(listState)
+        val showsLargeTitle = !device.isLandscape
+        val collapseState = rememberMeiloXTitleCollapseState(listState, showsLargeTitle)
         val scrollEdgeState = rememberGlasmioHeaderScrollEdgeState(listState)
-        val collapseProvider = remember(device.isLandscape, collapseState) {
-            if (device.isLandscape) ({ 1f }) else ({ collapseState.value })
-        }
+        val collapseProvider = remember(collapseState) { { collapseState.value } }
         val scrollEdgeProvider = remember(scrollEdgeState) { { scrollEdgeState.value } }
         registerMeiloXNavigationViewport(listState)
         MeiloXPinnedPage(
@@ -365,27 +359,16 @@ fun SourceFeedScreen(
                     )),
                     verticalArrangement = Arrangement.spacedBy(if (kind == FeedKind.DISCOVER) 26.dp else HomeSectionSpacing),
                 ) {
-                    if (!device.isLandscape) item("source-feed-title") {
+                    if (showsLargeTitle) item("source-feed-title") {
+                        val titlePlacement = if (kind == FeedKind.HOME) Modifier.padding(horizontal = 16.dp)
+                            else Modifier.offset(y = (-10).dp).padding(horizontal = 16.dp, vertical = 6.dp)
                         Text(if (kind == FeedKind.HOME) greeting else title,
                             style = if (kind == FeedKind.DISCOVER) IosTypography.largeTitle.copy(
                                 fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.2).sp,
                             ) else IosTypography.largeTitle,
                             color = glassColors.content,
-                            modifier = if (kind == FeedKind.HOME) Modifier.graphicsLayer {
-                                val collapse = collapseState.value.coerceIn(0f, 1f)
-                                alpha = 1f - collapse
-                                scaleX = 1f - .04f * collapse
-                                scaleY = scaleX
-                                transformOrigin = TransformOrigin(0f, .5f)
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                    val blurPx = 6.dp.toPx() * collapse
-                                    clip = blurPx >= 0.5f
-                                    renderEffect = if (blurPx >= 0.5f) {
-                                        createAnimatedBlurComposeRenderEffect(blurPx, Shader.TileMode.CLAMP, size)
-                                    } else null
-                                }
-                            }.padding(horizontal = 16.dp)
-                                else Modifier.offset(y = (-10).dp).padding(horizontal = 16.dp, vertical = 6.dp))
+                            modifier = Modifier.meiloxLargeTitleMotion(collapseState).then(titlePlacement),
+                        )
                     }
                     if (kind == FeedKind.DISCOVER && !appleMusicDiscover && expandedDiscoverSectionId == null && categories.isNotEmpty()) item("source-feed-categories") {
                         LazyRow(Modifier.fillMaxWidth().glasmioHorizontalEdgeToEdge().swipeBackExcluded(), contentPadding = glasmioHorizontalContentPadding(PaddingValues(horizontal = 16.dp)),
@@ -518,7 +501,7 @@ internal fun SourceFeedSectionContent(
     onAction: (SourceFeedCard) -> Unit = {},
     loadingCard: String? = null,
     homeTrackRows: Boolean = false,
-    menuAnchorState: GlasmioMenuAnchorState? = null,
+    menuAnchorState: TrackMenuAnchorState? = null,
     availableWidth: Dp = Dp.Unspecified,
 ) {
     val device = rememberDeviceInfo()
@@ -710,7 +693,7 @@ private fun LazyListScope.sourceDiscoverItems(
     sections: List<SourceFeedSection>, columns: Int, featured: Boolean,
     onOpen: (ContentRef) -> Unit, onPlay: (List<Track>, Int) -> Unit, onMore: (Track, Rect) -> Unit,
     onAction: (SourceFeedCard) -> Unit, loadingCard: String?,
-    menuAnchorState: GlasmioMenuAnchorState,
+    menuAnchorState: TrackMenuAnchorState,
     expandedSectionId: String?, onMoreSection: (String) -> Unit, onBack: () -> Unit,
     availableWidth: androidx.compose.ui.unit.Dp,
     appleMusicEditorialSpotlight: Boolean = false,
@@ -1024,7 +1007,7 @@ fun SourceLibraryScreen(
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var searchActive by rememberSaveable { mutableStateOf(false) }
     val selection = remember(selectedId, collection) { mutableStateOf<Pair<Track, Rect>?>(null) }
-    val trackMenuAnchor = rememberGlasmioMenuAnchorState()
+    val trackMenuAnchor = rememberTrackMenuAnchorState()
     val focus = LocalFocusManager.current
     val play = rememberSourceQueuePlayer("source-library:$selectedId:${collection.name}", libraryCollectionTitle(collection),
         viewModel = viewModel, queueRequest = SourceContentRequest.Library(collection, selectedId))
@@ -1211,8 +1194,8 @@ fun SourceLibraryScreen(
     LaunchedEffect(query.text, ownState.nextCursor, extra?.nextCursor, combined.loading) {
         if (query.text.isNotBlank() && !combined.loading && combined.error == null && combined.hasMore) { delay(250); more() }
     }
-    val collapseDistance = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
-    val collapseState = remember(listState, collapseDistance) { derivedStateOf { if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / collapseDistance).coerceIn(0f, 1f) } }
+    val showsLargeTitle = !landscape
+    val collapseState = rememberMeiloXTitleCollapseState(listState, showsLargeTitle)
     val scrollEdgeState = rememberGlasmioHeaderScrollEdgeState(listState)
     val collapseProvider = remember(collapseState) { { collapseState.value } }
     val scrollEdgeProvider = remember(scrollEdgeState) { { scrollEdgeState.value } }
@@ -1280,8 +1263,13 @@ fun SourceLibraryScreen(
                     start = if (landscape) 32.dp else 16.dp, end = if (landscape) 32.dp else 16.dp,
                     top = contentPadding.calculateTopPadding() + if (landscape) LandscapeSearchTopAdjustment else 0.dp,
                     bottom = contentPadding.calculateBottomPadding())), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                    if (!landscape) item("source-library-large-title") { Text(title, style = IosTypography.largeTitle, color = colors.content,
-                        modifier = Modifier.offset(y = (-10).dp).padding(vertical = 6.dp).padding(bottom = 12.dp)) }
+                    if (showsLargeTitle) item("source-library-large-title") {
+                        Text(
+                            title, style = IosTypography.largeTitle, color = colors.content,
+                            modifier = Modifier.meiloxLargeTitleMotion(collapseState)
+                                .offset(y = (-10).dp).padding(vertical = 6.dp).padding(bottom = 12.dp),
+                        )
+                    }
                     item("source-library-search") { GlasmioSearchBar(query = query, onQueryChange = { query = it }, active = searchActive,
                         onActiveChange = { searchActive = it }, onClose = { query = TextFieldValue(); searchActive = false },
                         placeholder = stringResource(R.string.search_bar_search), closeContentDescription = stringResource(R.string.cancel),
@@ -1765,8 +1753,8 @@ private fun SourceTrackBrowseLoading() {
 @Composable
 private fun SourceBrowseScrollRequests(listState: LazyListState) {
     val nav = LocalNavController.current
-    val owner = com.ljyh.mei.ui.screen.playlist.component.LocalPlaylistLocateOwner.current
-    val entry = nav.currentBackStackEntry?.takeIf { owner == null || it.route == owner }
+    val entry = com.ljyh.mei.ui.navigation.LocalMeiRoute.current?.let(nav::backStackEntry)
+        ?: nav.currentBackStackEntry
     val scrollToTop by entry?.savedStateHandle?.getStateFlow("scrollToTop", false)?.collectAsState(initial = false)
         ?: remember { mutableStateOf(false) }
     LaunchedEffect(scrollToTop, listState) {

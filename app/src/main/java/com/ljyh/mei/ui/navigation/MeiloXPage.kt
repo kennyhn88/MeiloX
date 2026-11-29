@@ -4,7 +4,9 @@ import com.ljyh.mei.ui.component.item.trackPressViewport
 import android.graphics.RenderEffect as AndroidRenderEffect
 import android.graphics.Shader
 import android.os.Build
+import com.ljyh.mei.ui.local.LocalPlayerAwareWindowInsets
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -17,8 +19,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onLayoutRectChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -32,6 +37,7 @@ import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import io.github.neoruaa.glasmio.scaffold.*
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
+import io.github.neoruaa.glasmio.ui.GlasmioToolbarDefaults
 import com.ljyh.mei.ui.screen.playlist.component.LocalPlaylistLocateHost
 import com.ljyh.mei.ui.screen.playlist.component.LocalPlaylistLocateOwner
 
@@ -57,11 +63,19 @@ internal class MeiloXPageHeaders {
 internal val LocalMeiloXSearchTopPadding = compositionLocalOf { 0.dp }
 private val LocalMeiloXPageHeader = staticCompositionLocalOf<MeiloXPageHeader?> { null }
 
+@Composable
+private fun pageBottomPadding(): Dp {
+    val insets = if (LocalMeiRoute.current != null) LocalPlayerAwareWindowInsets.current
+        else WindowInsets.navigationBars
+    return insets.asPaddingValues().calculateBottomPadding()
+}
+
 /** Detach full-screen dialog pages from the underlying route's navigation header and sidebar state. */
 @Composable
 fun MeiloXStandalonePageScope(content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalMeiloXPageHeader provides null,
+        LocalMeiRoute provides null,
         LocalMeiloXSearchTopPadding provides 0.dp,
         LocalGlasmioSidebarExpanded provides false,
         content = content,
@@ -119,22 +133,24 @@ private fun registerMeiloXNavigationViewport(viewport: BottomNavigationViewport)
 internal fun MeiloXPageEntry(
     key: MeiRoute,
     headers: MeiloXPageHeaders,
+    contentKey: String? = null,
     content: @Composable () -> Unit,
 ) {
-    // Glasmio's clock publishes NavEntry.contentKey, which this app sets to the route string.
-    val header = remember(headers, key.route) { headers.entry(key.route) }
+    val headerKey = contentKey ?: key.route
+    val header = remember(headers, headerKey) { headers.entry(headerKey) }
     DisposableEffect(header) {
         header.mounted++
         onDispose { headers.unmount(header) }
     }
     CompositionLocalProvider(
         LocalMeiloXPageHeader provides header,
-        LocalPlaylistLocateOwner provides key.route,
+        LocalMeiRoute provides key.takeIf { contentKey != null },
+        LocalPlaylistLocateOwner provides headerKey,
     ) {
         Box(Modifier.fillMaxSize().testTag("MeiloXPage:${key.route}")) {
             content()
             if (!rememberDeviceInfo().isLandscape || LocalGlasmioSidebarExpanded.current) {
-                GlasmioPageTitle(key.route, Modifier.testTag("MeiloXPageTitle:${key.route}"))
+                GlasmioPageTitle(headerKey, Modifier.testTag("MeiloXPageTitle:${key.route}"))
             }
         }
     }
@@ -178,7 +194,7 @@ fun meiloxHeaderAction(
 @Composable
 fun MeiloXPinnedPage(
     title: String,
-    bottomPadding: Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+    bottomPadding: Dp = pageBottomPadding(),
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     onNavigateBack: (() -> Unit)? = null,
@@ -339,9 +355,78 @@ fun MeiloXLoadingPage(title: String, onNavigateBack: (() -> Unit)? = null) {
 }
 
 @Composable
+internal fun rememberMeiloXTitleCollapseState(
+    listState: LazyListState,
+    showsLargeTitle: Boolean,
+    enterBreakpoint: Dp = GlasmioHeaderCollapseDefaults.EnterBreakpoint,
+    exitBreakpoint: Dp = GlasmioHeaderCollapseDefaults.ExitBreakpoint,
+    animationSpec: AnimationSpec<Float> = GlasmioHeaderCollapseDefaults.Spring,
+): State<Float> {
+    return if (showsLargeTitle) {
+        rememberGlasmioHeaderCollapseState(listState, enterBreakpoint, exitBreakpoint, animationSpec)
+    } else {
+        remember { mutableFloatStateOf(1f) }
+    }
+}
+
+internal class MeiloXDetailTitlePosition {
+    var pageTop by mutableStateOf<Int?>(null)
+        private set
+    var titleTop by mutableStateOf<Int?>(null)
+        private set
+
+    val pageModifier = Modifier.onLayoutRectChanged(throttleMillis = 0, debounceMillis = 0) {
+        pageTop = it.positionInRoot.y
+    }
+    val titleModifier = Modifier.onLayoutRectChanged(throttleMillis = 0, debounceMillis = 0) {
+        titleTop = it.positionInRoot.y
+    }
+}
+
+@Composable
+internal fun rememberMeiloXDetailTitleProgress(
+    position: MeiloXDetailTitlePosition,
+    titleItemPassed: () -> Boolean,
+): State<Float> {
+    val insets = WindowInsets.statusBars.union(WindowInsets.captionBar)
+    val density = LocalDensity.current
+    val currentTitleItemPassed = rememberUpdatedState(titleItemPassed)
+    val reachedToolbar by remember(position, insets, density) {
+        derivedStateOf {
+            val pageTop = position.pageTop
+            val titleTop = position.titleTop
+            currentTitleItemPassed.value() ||
+                (pageTop != null && titleTop != null &&
+                    titleTop - pageTop <= insets.getTop(density) +
+                    with(density) { GlasmioToolbarDefaults.Height.roundToPx() })
+        }
+    }
+    return animateFloatAsState(
+        targetValue = if (reachedToolbar) 1f else 0f,
+        animationSpec = GlasmioHeaderCollapseDefaults.Spring,
+        label = "Detail toolbar title",
+    )
+}
+
+internal fun Modifier.meiloxLargeTitleMotion(collapseState: State<Float>): Modifier =
+    graphicsLayer {
+        val collapse = collapseState.value.coerceIn(0f, 1f)
+        alpha = 1f - collapse
+        scaleX = 1f - .04f * collapse
+        scaleY = scaleX
+        transformOrigin = TransformOrigin(0f, .5f)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val blurPx = 6.dp.toPx() * collapse
+            clip = blurPx >= 0.5f
+            renderEffect = if (clip) createAnimatedBlurComposeRenderEffect(blurPx, Shader.TileMode.CLAMP, size)
+                else null
+        }
+    }
+
+@Composable
 fun MeiloXPinnedListPage(
     title: String,
-    bottomPadding: Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+    bottomPadding: Dp = pageBottomPadding(),
     horizontalContentPadding: Dp = IosPageHorizontalPadding,
     topContentPaddingAdjustment: Dp = 0.dp,
     modifier: Modifier = Modifier,
@@ -351,6 +436,7 @@ fun MeiloXPinnedListPage(
     collapseEnterBreakpoint: Dp = GlasmioHeaderCollapseDefaults.EnterBreakpoint,
     collapseExitBreakpoint: Dp = GlasmioHeaderCollapseDefaults.ExitBreakpoint,
     collapseAnimationSpec: AnimationSpec<Float> = GlasmioHeaderCollapseDefaults.Spring,
+    collapseProgressProvider: (() -> Float)? = null,
     largeTitleHorizontalPadding: Dp = 4.dp,
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(10.dp),
     onNavigateBack: (() -> Unit)? = null,
@@ -367,20 +453,19 @@ fun MeiloXPinnedListPage(
     content: LazyListScope.() -> Unit,
 ) {
     registerMeiloXNavigationViewport(listState)
-    val animatedCollapseState = rememberGlasmioHeaderCollapseState(listState,
-        collapseEnterBreakpoint, collapseExitBreakpoint, collapseAnimationSpec)
-    val scrollEdgeState = rememberGlasmioHeaderScrollEdgeState(listState, collapseEnterBreakpoint)
     val showTitle = showsLargeTitle && (!rememberDeviceInfo().isLandscape || LocalGlasmioSidebarExpanded.current)
-    val collapseProvider = remember(showTitle, animatedCollapseState) {
-        if (showTitle) ({ animatedCollapseState.value }) else ({ 1f })
-    }
+    val collapseState = rememberMeiloXTitleCollapseState(
+        listState, showTitle, collapseEnterBreakpoint, collapseExitBreakpoint, collapseAnimationSpec,
+    )
+    val scrollEdgeState = rememberGlasmioHeaderScrollEdgeState(listState, collapseEnterBreakpoint)
+    val collapseProvider = remember(collapseState) { { collapseState.value } }
     val edgeProvider = remember(scrollEdgeState) { { scrollEdgeState.value } }
     MeiloXPinnedPage(
         title = title, subtitle = subtitle, bottomPadding = bottomPadding, modifier = modifier,
         onNavigateBack = onNavigateBack, navigateBackContentDescription = navigateBackContentDescription,
         actions = actions, actionsStyle = actionsStyle, actionsSeparationProgress = actionsSeparationProgress,
         actionSearch = actionSearch,
-        collapseProgressProvider = collapseProvider, topBarBlurProgressProvider = edgeProvider,
+        collapseProgressProvider = collapseProgressProvider ?: collapseProvider, topBarBlurProgressProvider = edgeProvider,
         backgroundColor = backgroundColor, backgroundBrush = backgroundBrush,
     ) { padding ->
         val listPadding = remember(padding, horizontalContentPadding, bottomPaddingValues, topContentPaddingAdjustment) {
@@ -405,21 +490,10 @@ fun MeiloXPinnedListPage(
                     verticalArrangement = verticalArrangement,
                 ) {
                     if (showTitle) item(key = "ios-large-title:$title") {
-                        Column(Modifier.fillMaxWidth().graphicsLayer {
-                            val collapse = animatedCollapseState.value.coerceIn(0f, 1f)
-                            alpha = 1f - collapse
-                            scaleX = 1f - .04f * collapse
-                            scaleY = scaleX
-                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, .5f)
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                val blurPx = 6.dp.toPx() * collapse
-                                clip = blurPx >= 0.5f
-                                renderEffect = if (blurPx >= 0.5f) {
-                                    io.github.neoruaa.glasmio.glass.createAnimatedBlurComposeRenderEffect(blurPx, Shader.TileMode.CLAMP, size)
-                                } else null
-                            }
-                        }.offset(y = (-10).dp)
-                            .padding(horizontal = largeTitleHorizontalPadding, vertical = 6.dp),
+                        Column(
+                            Modifier.fillMaxWidth().meiloxLargeTitleMotion(collapseState)
+                                .offset(y = (-10).dp)
+                                .padding(horizontal = largeTitleHorizontalPadding, vertical = 6.dp),
                         ) {
                             Text(title, style = IosTypography.largeTitle, fontWeight = FontWeight.Bold,
                                 color = LocalGlassColors.current.content)

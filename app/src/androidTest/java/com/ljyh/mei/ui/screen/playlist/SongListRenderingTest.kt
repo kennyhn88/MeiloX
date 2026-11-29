@@ -10,6 +10,8 @@ import com.ljyh.mei.ui.screen.playlist.component.PlaylistHeader
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import com.ljyh.mei.ui.screen.artist.ArtistPopularSongs
+import com.ljyh.mei.ui.component.item.TrackMenuAnchorState
+import com.ljyh.mei.ui.component.item.rememberTrackMenuAnchorState
 import com.ljyh.mei.ui.screen.playlist.component.DetailTrackRow
 import com.ljyh.mei.data.model.toMediaMetadata
 import com.ljyh.mei.data.model.mediaId
@@ -55,6 +57,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
@@ -272,6 +275,9 @@ class SongListRenderingTest {
     @Test
     fun portraitCatalogRowsMatchPlaylistSpacingAndAlbumActionAlignment() {
         var opened = 0
+        var selectedBounds: Rect? = null
+        lateinit var menuAnchor: TrackMenuAnchorState
+        val onMore: (Rect) -> Unit = { opened++; selectedBounds = it }
         val song = MediaMetadata(1L, "Playlist track", "", emptyList(), 259000L,
             MediaMetadata.Album(3L, "Album"))
         compose.setContent {
@@ -283,15 +289,18 @@ class SongListRenderingTest {
             CompositionLocalProvider(androidx.compose.ui.platform.LocalConfiguration provides configuration,
                 LocalDensity provides Density(0.5f, 1f)) {
                 GlasmioTheme {
+                    menuAnchor = rememberTrackMenuAnchorState()
                     Column(Modifier.requiredWidth(390.dp).padding(horizontal = 24.dp)) {
-                        DetailTrackRow(song, 1, true, false, false, false, {}, null, { opened++ })
+                        DetailTrackRow(song, 1, true, false, false, false, {}, null, onMore,
+                            menuAnchorState = menuAnchor)
                         com.ljyh.mei.ui.screen.playlist.component.DetailTrackDivider()
                         com.ljyh.mei.ui.component.item.LandscapeMediaRow(
                             image = "", title = "Catalog track", artist = "Artist", detail = "",
-                            onClick = {}, onMore = { opened++ }, landscape = false,
+                            onClick = {}, onMore = onMore, landscape = false,
+                            menuAnchorState = menuAnchor,
                         )
                         DetailTrackRow(song.copy(title = "Album track"), 1, false, false, false,
-                            false, {}, null, { opened++ })
+                            false, {}, null, onMore, menuAnchorState = menuAnchor)
                     }
                 }
             }
@@ -309,7 +318,17 @@ class SongListRenderingTest {
             assertEquals(bounds.first().left, it.left, 0.1f)
             assertEquals(22f, it.width, 0.1f)
         }
-        for (index in 0..2) buttons[index].performClick()
+        val usedAnchors = List(3) { index ->
+            buttons[index].performClick()
+            compose.runOnIdle {
+                val source = requireNotNull(menuAnchor.sourceFor(selectedBounds))
+                assertEquals(selectedBounds, source.acquire())
+                checkNotNull(source.portal)
+                source.release()
+                source
+            }
+        }
+        assertEquals(3, usedAnchors.toSet().size)
         compose.runOnIdle { assertEquals(3, opened) }
     }
 
@@ -541,9 +560,9 @@ class SongListRenderingTest {
                                     bottomPadding = 48.dp,
                                     horizontalContentPadding = 24.dp,
                                     splitHeader = true,
-                                    hero = {
+                                    hero = { titleModifier ->
                                         Column(Modifier.height(600.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Text("Playlist artwork", Modifier.testTag("PinnedHero"))
+                                            Text("Playlist artwork", titleModifier.testTag("PinnedHero"))
                                         }
                                     },
                                     onNavigateBack = {},
@@ -576,9 +595,19 @@ class SongListRenderingTest {
             val scrollState = requireNotNull(headers.entry(route.route).spec.scrollState)
             assertEquals(expected, scrollState.scrollEdgeProgress(), 0.01f)
         }
+        fun assertTitleProgress(expected: Float) = compose.runOnIdle {
+            val scrollState = requireNotNull(headers.entry(route.route).spec.scrollState)
+            assertEquals(expected, scrollState.collapseProgress(), 0.01f)
+        }
         assertBlurProgress(0f)
+        assertTitleProgress(0f)
+        trackPane.performScrollToIndex(12)
+        assertBlurProgress(1f)
+        assertTitleProgress(0f)
+        trackPane.performScrollToIndex(0)
         heroPane.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 14f) }
         assertBlurProgress(0.5f)
+        assertTitleProgress(1f)
         compose.runOnIdle { assertEquals(0, state.firstVisibleItemScrollOffset) }
         val scrolledHero = hero.fetchSemanticsNode().boundsInRoot
         assertTrue(scrolledHero.top < initialHero.top)
@@ -591,6 +620,7 @@ class SongListRenderingTest {
         assertBlurProgress(0.5f)
         heroPane.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -14f) }
         assertBlurProgress(0f)
+        assertTitleProgress(0f)
     }
 
     @Test

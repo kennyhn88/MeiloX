@@ -61,7 +61,8 @@ import com.ljyh.mei.ui.component.playlist.PlayingImageView
 import com.ljyh.mei.ui.component.playlist.TrackPlaybackWave
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.glass.GlasmioMenuAnchorState
-import io.github.neoruaa.glasmio.glass.glasmioMenuGesture
+import io.github.neoruaa.glasmio.glass.glasmioMenuAnchor
+import io.github.neoruaa.glasmio.glass.rememberGlasmioMenuAnchorState
 import io.github.neoruaa.glasmio.scaffold.glasmioHorizontalContentPadding
 import io.github.neoruaa.glasmio.scaffold.glasmioHorizontalEdgeToEdge
 
@@ -129,7 +130,7 @@ internal fun HomeSongListRow(
     moreModifier: Modifier = Modifier,
     coverSize: Dp = songListCoverSize(rememberDeviceInfo().isLandscape),
     isPlaying: Boolean = false,
-    menuAnchorState: GlasmioMenuAnchorState? = null,
+    menuAnchorState: TrackMenuAnchorState? = null,
     trackRef: TrackRef? = null,
     hasAlternateVersion: Boolean = false,
 ) {
@@ -220,24 +221,40 @@ internal fun HomeSongListRow(
     }
 }
 
-/** The trigger and its external menu share the original pointer stream. */
+/** Each row records its own button. The popup uses only the source that opened it. */
+class TrackMenuAnchorState internal constructor() {
+    private var selection by mutableStateOf<Pair<Rect, GlasmioMenuAnchorState>?>(null)
+
+    internal fun select(bounds: Rect, source: GlasmioMenuAnchorState) {
+        selection = bounds to source
+    }
+
+    internal fun sourceFor(bounds: Rect?): GlasmioMenuAnchorState? =
+        selection?.takeIf { it.first == bounds }?.second
+}
+
+@Composable
+internal fun rememberTrackMenuAnchorState(): TrackMenuAnchorState =
+    remember { TrackMenuAnchorState() }
+
 @Composable
 internal fun TrackMenuTrigger(
-    menuAnchorState: GlasmioMenuAnchorState?,
+    menuAnchorState: TrackMenuAnchorState?,
     onMore: (Rect) -> Unit,
     content: @Composable (Modifier, () -> Unit) -> Unit,
 ) {
+    val source = if (menuAnchorState != null) rememberGlasmioMenuAnchorState() else null
     var bounds by remember { mutableStateOf(Rect.Zero) }
     val openMenu: () -> Unit = {
         val anchor = bounds
         if (!anchor.isEmpty) {
-            menuAnchorState?.bind(null, anchor)
+            if (source != null) menuAnchorState?.select(anchor, source)
             onMore(anchor)
         }
     }
     val position = Modifier.onGloballyPositioned { bounds = it.boundsInWindow() }
-    val trigger = if (menuAnchorState == null) position else {
-        position.glasmioMenuGesture(menuAnchorState, openMenu)
+    val trigger = if (source == null) position else {
+        position.glasmioMenuAnchor(source, openMenu)
     }
     content(trigger, openMenu)
 }

@@ -14,7 +14,6 @@ import com.ljyh.mei.ui.navigation.meiloxHeaderAction
 import com.ljyh.mei.ui.component.utils.rememberAlertContent
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.core.LocalGlassColors
-import io.github.neoruaa.glasmio.glass.GlasmioMenuAnchorState
 import io.github.neoruaa.glasmio.glass.rememberGlasmioMenuAnchorState
 import io.github.neoruaa.glasmio.icons.SfIcon
 import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
@@ -68,6 +67,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import coil3.compose.AsyncImage
 import com.kyant.capsule.ContinuousRoundedRectangle
+import com.ljyh.mei.ui.component.item.TrackMenuAnchorState
+import com.ljyh.mei.ui.component.item.rememberTrackMenuAnchorState
 import com.ljyh.mei.ui.component.item.LandscapeMediaRow
 import com.ljyh.mei.ui.component.utils.rememberDeviceInfo
 import com.ljyh.mei.R
@@ -130,8 +131,8 @@ internal fun LibraryDownloadsPage(
     var sort by rememberSaveable { mutableStateOf(DownloadLibrarySort.Recent) }
     val sortAnchor = rememberGlasmioMenuAnchorState()
     var sortOpen by remember { mutableStateOf(false) }
-    var selectedKey by remember { mutableStateOf<String?>(null) }
-    val trackMenuAnchor = rememberGlasmioMenuAnchorState()
+    var selection by remember { mutableStateOf<Pair<String, Rect>?>(null) }
+    val trackMenuAnchor = rememberTrackMenuAnchorState()
     var info by remember { mutableStateOf<Song?>(null) }
     var deleteEntry by remember { mutableStateOf<DownloadLibraryEntry?>(null) }
     var permissionDenied by rememberSaveable { mutableStateOf(false) }
@@ -280,7 +281,7 @@ internal fun LibraryDownloadsPage(
                 DownloadLibraryRow(
                     entry = entry,
                     onPlay = { play(entry) },
-                    onMore = { selectedKey = entry.key },
+                    onMore = { selection = entry.key to it },
                     menuAnchorState = trackMenuAnchor,
                     showDivider = entry.key != entries.lastOrNull()?.key,
                 )
@@ -299,7 +300,8 @@ internal fun LibraryDownloadsPage(
             GlasmioCascadingMenuItem(stringResource(value.labelRes()), systemName = if (value == sort) "checkmark" else null, onClick = { sort = value })
         },
     )
-    allEntries.firstOrNull { it.key == selectedKey }?.let { entry ->
+    allEntries.firstOrNull { it.key == selection?.first }?.let { entry ->
+        val menuSource = trackMenuAnchor.sourceFor(selection?.second) ?: return@let
         val song = entry.song
         val task = entry.task
         val metadata = song?.toMediaMetadata()
@@ -321,10 +323,10 @@ internal fun LibraryDownloadsPage(
         DownloadTrackMenu(
             song = song,
             task = task,
-            menuAnchorState = trackMenuAnchor,
+            menuAnchorState = menuSource,
             canPlay = entry.canPlay && player != null,
             matchTitle = stringResource(R.string.local_library_match),
-            onDismiss = { selectedKey = null },
+            onDismiss = { selection = null },
             onPlay = { play(entry) },
             onPlayNext = { metadata?.toMediaItem()?.let { player?.playNext(it) } },
             onAddToQueue = { metadata?.toMediaItem()?.let { player?.addToQueue(it) } },
@@ -387,7 +389,7 @@ internal fun DownloadLibraryRow(
     onMore: (Rect) -> Unit,
     landscape: Boolean = rememberDeviceInfo().isLandscape,
     showDivider: Boolean = true,
-    menuAnchorState: GlasmioMenuAnchorState? = null,
+    menuAnchorState: TrackMenuAnchorState? = null,
 ) {
     val colors = LocalGlassColors.current
     val task = entry.task

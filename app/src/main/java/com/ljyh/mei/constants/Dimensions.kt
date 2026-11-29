@@ -55,13 +55,13 @@ val NavigationBarBottomMargin = 8.dp
 val NavigationBarHeight = NavigationBarSurfaceHeight + NavigationBarBottomMargin * 2
 internal val BottomBarHorizontalPadding = 20.dp
 internal val DetailPageHorizontalPadding = 24.dp
-val MiniPlayerHeight = 48.dp
+val MiniPlayerHeight = 44.dp
 val LandscapeMiniPlayerHeight = 64.dp
 internal val MiniPlayerInlineHeight = CompactBottomControlSize
 internal val MiniPlayerInlineHorizontalPadding = BottomBarHorizontalPadding +
     (NavigationBarSurfaceHeight + CompactBottomControlSize) / 2 + 14.dp
 internal val MiniPlayerInlineVerticalTravel = NavigationBarSurfaceHeight / 2 +
-    NavigationBarBottomMargin + MiniPlayerHeight / 2
+    NavigationBarBottomMargin + MiniPlayerHeight - MiniPlayerInlineHeight / 2
 val QueuePeekHeight = 64.dp
 val AppBarHeight = 64.dp
 

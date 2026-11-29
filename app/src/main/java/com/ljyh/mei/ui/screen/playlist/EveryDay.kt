@@ -24,6 +24,7 @@ import com.ljyh.mei.playback.queue.ListQueue
 import com.ljyh.mei.source.api.Track
 import com.ljyh.mei.source.shared.OnlineDailyRecommendations
 import com.ljyh.mei.source.shared.SharedOnlineRepository
+import com.ljyh.mei.ui.component.item.rememberTrackMenuAnchorState
 import com.ljyh.mei.ui.component.playlist.rememberFavoriteTrackIds
 import com.ljyh.mei.ui.local.LocalNavController
 import com.ljyh.mei.ui.local.LocalPlayerAwareWindowInsets
@@ -33,7 +34,6 @@ import com.ljyh.mei.ui.navigation.MeiloXPinnedPage
 import com.ljyh.mei.ui.screen.source.SourceContentViewModel
 import com.ljyh.mei.ui.screen.source.SourceTrackActions
 import dagger.hilt.android.lifecycle.HiltViewModel
-import io.github.neoruaa.glasmio.glass.rememberGlasmioMenuAnchorState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -85,7 +85,7 @@ fun EveryDay(viewModel: DailyRecommendationsViewModel = hiltViewModel()) {
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var selection by remember(data) { mutableStateOf<Pair<Track, Rect>?>(null) }
-    val trackMenuAnchor = rememberGlasmioMenuAnchorState()
+    val trackMenuAnchor = rememberTrackMenuAnchorState()
     val tracks = data?.tracks.orEmpty()
     val metadata = remember(tracks) { tracks.map { it.toMediaMetadata() } }
     val indices = remember(metadata, query) { metadata.indices.filter { metadata[it].matchesPlaylistSearch(query) } }

@@ -1,5 +1,6 @@
 package com.ljyh.mei.ui.screen.playlist.component
 
+import com.ljyh.mei.ui.component.item.TrackMenuAnchorState
 import com.ljyh.mei.ui.component.item.trackRowPressIndication
 import com.ljyh.mei.ui.component.playlist.songListDividerColor
 import androidx.compose.ui.draw.drawBehind
@@ -58,7 +59,6 @@ import com.ljyh.mei.ui.component.playlist.PlayingImageView
 import com.ljyh.mei.ui.component.playlist.TrackPlaybackWave
 import com.ljyh.mei.ui.component.playlist.FavoriteTrackStar
 import io.github.neoruaa.glasmio.core.LocalGlassColors
-import io.github.neoruaa.glasmio.glass.GlasmioMenuAnchorState
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import com.ljyh.mei.utils.TimeUtils.formatDuration
@@ -81,7 +81,7 @@ internal fun DetailTrackRow(
     selected: Boolean?,
     onMoreClick: ((Rect) -> Unit)?,
     showDuration: Boolean = false,
-    menuAnchorState: GlasmioMenuAnchorState? = null,
+    menuAnchorState: TrackMenuAnchorState? = null,
 ) {
     val colors = LocalGlassColors.current
     val compactRows = rememberDeviceInfo().isLandscape
