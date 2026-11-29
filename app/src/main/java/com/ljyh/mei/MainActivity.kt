@@ -187,6 +187,7 @@ import com.ljyh.mei.constants.PodcastsTabEnabledKey
 import com.ljyh.mei.constants.DownloadsTabEnabledKey
 import com.ljyh.mei.constants.CloudMusicTabEnabledKey
 import com.ljyh.mei.constants.ListeningHistoryTabEnabledKey
+import com.ljyh.mei.constants.SettingsTabEnabledKey
 import com.ljyh.mei.constants.NavigationTabOrderKey
 import com.ljyh.mei.constants.KeepBottomBarExpandedKey
 import com.ljyh.mei.constants.HorizontalSafeAreaEnabledKey
@@ -501,6 +502,7 @@ class MainActivity : ComponentActivity() {
             val downloadsTabEnabled = navigationPreferences?.get(DownloadsTabEnabledKey) ?: false
             val cloudMusicTabEnabled = navigationPreferences?.get(CloudMusicTabEnabledKey) ?: false
             val listeningHistoryTabEnabled = navigationPreferences?.get(ListeningHistoryTabEnabledKey) ?: false
+            val settingsTabEnabled = navigationPreferences?.get(SettingsTabEnabledKey) ?: true
             val keepScreenOnInPlayer by rememberPreference(PlayerKeepScreenOnKey, false)
             val navigationTabOrder = navigationPreferences?.get(NavigationTabOrderKey)
                 ?: Index.DefaultOrder.joinToString(",", transform = Index::name)
@@ -804,6 +806,7 @@ class MainActivity : ComponentActivity() {
                         downloadsTabEnabled,
                         cloudMusicTabEnabled,
                         listeningHistoryTabEnabled,
+                        settingsTabEnabled,
                         navigationTabOrder,
                     ) {
                         val available = buildList {
@@ -814,7 +817,7 @@ class MainActivity : ComponentActivity() {
                             if (downloadsEnabled && downloadsTabEnabled) add(Index.Downloads)
                             if (cloudMusicEnabled && cloudMusicTabEnabled) add(Index.Cloud)
                             if (listeningHistoryEnabled && listeningHistoryTabEnabled) add(Index.History)
-                            add(Index.Settings)
+                            if (settingsTabEnabled) add(Index.Settings)
                         }
                         val ordered = navigationTabOrder.split(',')
                             .mapNotNull { name -> Index.entries.firstOrNull { it.name == name } }
@@ -831,7 +834,7 @@ class MainActivity : ComponentActivity() {
                         ordered.remove(Index.Home)
                         ordered.add(0, Index.Home)
                         ordered.remove(Index.Settings)
-                        ordered.add(Index.Settings)
+                        if (settingsTabEnabled) ordered.add(Index.Settings)
                         ordered
                     }
 
@@ -842,7 +845,8 @@ class MainActivity : ComponentActivity() {
                             val route = navController.currentRoute
                             (route == null ||
                                 currentNavigationItems.value.fastAny { it.route == route } ||
-                                route == Screen.Search.route) &&
+                                route == Screen.Search.route ||
+                                route == Screen.Setting.route) &&
                                 !active
                         }
                     }

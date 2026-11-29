@@ -156,6 +156,7 @@ val PodcastsTabEnabledKey = booleanPreferencesKey("navigation.podcastsTabEnabled
 val DownloadsTabEnabledKey = booleanPreferencesKey("navigation.downloadsTabEnabled")
 val CloudMusicTabEnabledKey = booleanPreferencesKey("navigation.cloudMusicTabEnabled")
 val ListeningHistoryTabEnabledKey = booleanPreferencesKey("navigation.listeningHistoryTabEnabled")
+val SettingsTabEnabledKey = booleanPreferencesKey("navigation.settingsTabEnabled")
 val NavigationTabOrderKey = stringPreferencesKey("navigation.tabOrder")
 val AppAppearanceKey = stringPreferencesKey("application.appearance")
 val LastSelectedTabKey = stringPreferencesKey("navigation.lastSelectedTab")

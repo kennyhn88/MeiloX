@@ -7,11 +7,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,15 +28,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyant.capsule.ContinuousRoundedRectangle
 import com.ljyh.mei.R
@@ -43,7 +48,6 @@ import com.ljyh.mei.playback.LocalPlaybackInfo
 import com.ljyh.mei.ui.local.LocalPlayerConnection
 import io.github.neoruaa.glasmio.ui.GlasmioMenuItem
 import io.github.neoruaa.glasmio.ui.GlasmioMenu
-import io.github.neoruaa.glasmio.icons.SfIcon
 import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -96,7 +100,7 @@ fun PlayerQualityDropdown(
     color: Color,
     modifier: Modifier = Modifier,
     backgroundColor: Color = Color.White.copy(alpha = 0.15f),
-    cornerRadius: Dp = 6.dp,
+    cornerRadius: Dp = 5.dp,
     onMenuVisibilityChanged: (Boolean) -> Unit = {},
     viewportBounds: Rect? = null,
 ) {
@@ -193,7 +197,7 @@ fun PlayerQualityDropdown(
                 Row(
                     modifier = Modifier
                         .background(backgroundColor, ContinuousRoundedRectangle(cornerRadius))
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .padding(horizontal = 7.dp, vertical = 3.5.dp)
                         .clickable(
                             interactionSource = null,
                             indication = null,
@@ -202,18 +206,17 @@ fun PlayerQualityDropdown(
                             onClick = onClick,
                         ),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    SfIcon(
-                        systemName = "waveform",
+                    Image(
+                        painter = painterResource(R.drawable.ic_apple_music_lossless),
                         contentDescription = null,
-                        tint = color,
-                        size = 10.dp,
-                        modifier = Modifier.padding(end = 4.dp),
+                        colorFilter = ColorFilter.tint(color),
+                        modifier = Modifier.size(width = 14.dp, height = 9.dp),
                     )
                     Text(
                         text = qualityTitle,
-                        style = style,
+                        style = style.copy(fontSize = 11.sp),
                         color = color,
                         modifier = Modifier.widthIn(max = 136.dp)
                             .graphicsLayer { alpha = titleAlpha.value },

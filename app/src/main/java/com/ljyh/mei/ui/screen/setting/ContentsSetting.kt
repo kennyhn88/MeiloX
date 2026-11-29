@@ -30,6 +30,7 @@ import com.ljyh.mei.constants.ListeningHistoryTabEnabledKey
 import com.ljyh.mei.constants.NavigationTabOrderKey
 import com.ljyh.mei.constants.PodcastsEnabledKey
 import com.ljyh.mei.constants.PodcastsTabEnabledKey
+import com.ljyh.mei.constants.SettingsTabEnabledKey
 import com.ljyh.mei.ui.component.MeiloXSwitch
 import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
 import io.github.neoruaa.glasmio.ui.GlasmioReorderableGroup
@@ -74,6 +75,7 @@ fun ContentsSetting(
     val (downloadsTab, setDownloadsTab) = rememberPreference(DownloadsTabEnabledKey, false)
     val (cloudTab, setCloudTab) = rememberPreference(CloudMusicTabEnabledKey, false)
     val (historyTab, setHistoryTab) = rememberPreference(ListeningHistoryTabEnabledKey, false)
+    val (settingsTab, setSettingsTab) = rememberPreference(SettingsTabEnabledKey, true)
     val (order, setOrder) = rememberPreference(
         NavigationTabOrderKey,
         Index.DefaultOrder.joinToString(",", transform = Index::name),
@@ -167,6 +169,20 @@ fun ContentsSetting(
                             Text(stringResource(setting.titleRes), modifier = Modifier.weight(1f))
                             MeiloXSwitch(checked = enabled && moduleEnabled, onCheckedChange = { setTabEnabled(setting.feature, it) }, enabled = moduleEnabled)
                         }
+                    }
+                }
+                SettingsCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { setSettingsTab(!settingsTab) },
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        SfIcon(Index.Settings.symbol, null)
+                        Text(stringResource(Index.Settings.labelRes), modifier = Modifier.weight(1f))
+                        MeiloXSwitch(checked = settingsTab, onCheckedChange = setSettingsTab)
                     }
                 }
                 Text(stringResource(R.string.content_tab_order_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(14.dp))

@@ -77,6 +77,7 @@ import com.ljyh.mei.constants.ListeningHistoryEnabledKey
 import com.ljyh.mei.constants.ListeningHistoryTabEnabledKey
 import com.ljyh.mei.constants.PodcastsEnabledKey
 import com.ljyh.mei.constants.PodcastsTabEnabledKey
+import com.ljyh.mei.constants.SettingsTabEnabledKey
 import com.ljyh.mei.constants.UserAvatarUrlKey
 import com.ljyh.mei.constants.UserNicknameKey
 import com.ljyh.mei.ui.screen.Index
@@ -376,6 +377,25 @@ class MainNavigationInstrumentedTest {
     }
 
     @Test
+    fun settingsTabCanBeHiddenAndOpenedFromHomeHeader() = withNavigationPreferences {
+        val settingsTab = hasContentDescription(text(R.string.settings)) and
+            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+        compose.onAllNodes(settingsTab).assertCountEquals(1)
+
+        setPreference(SettingsTabEnabledKey, false)
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(settingsTab)
+                .fetchSemanticsNodes(atLeastOneRootRequired = false).isEmpty()
+        }
+        compose.onNodeWithContentDescription(text(R.string.settings)).performClick()
+        compose.waitUntil(10_000) {
+            hasDescription(R.string.app_tab_search) &&
+                compose.onAllNodesWithTag("MeiloXPage:${Screen.Setting.route}", useUnmergedTree = true)
+                    .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+        }
+    }
+
+    @Test
     fun optionalTabChangesUpdateCurrentDestinationAcrossRecreation() = withNavigationPreferences {
         optionalTabs.forEach { (destination, key) ->
             showOnlyOptionalTab(destination)
@@ -479,7 +499,7 @@ class MainNavigationInstrumentedTest {
     private fun withNavigationPreferences(block: () -> Unit) {
         val dataStore = compose.activity.dataStore
         val original = runBlocking(Dispatchers.IO) { dataStore.data.first() }
-        val booleanKeys = optionalTabs.values + contentKeys + KeepBottomBarExpandedKey + AllowConcurrentPlaybackKey
+        val booleanKeys = optionalTabs.values + contentKeys + SettingsTabEnabledKey + KeepBottomBarExpandedKey + AllowConcurrentPlaybackKey
         avatarDescription = if (original[CookieKey].isNullOrBlank() || original[UserAvatarUrlKey].isNullOrBlank()) {
             text(R.string.account_home)
         } else {
@@ -489,6 +509,7 @@ class MainNavigationInstrumentedTest {
             runBlocking(Dispatchers.IO) {
                 dataStore.edit { preferences ->
                     contentKeys.forEach { preferences[it] = true }
+                    preferences[SettingsTabEnabledKey] = true
                     preferences[KeepBottomBarExpandedKey] = true
                     preferences[LibraryStyleKey] = LibraryStyle.Default.name
                     preferences[LibraryDefaultPageKey] = ""

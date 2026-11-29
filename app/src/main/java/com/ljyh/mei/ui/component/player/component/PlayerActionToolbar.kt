@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +31,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -134,6 +136,7 @@ fun PlayerActionToolbar(
                         contentDescription = stringResource(action.labelRes),
                         isSelected = lyricsVisible,
                         pressedAlpha = pressedAlpha,
+                        selectedShape = RoundedCornerShape(10.dp),
                         onClick = onLyricClick
                     )
                 }
@@ -278,6 +281,7 @@ internal fun PlayerPageActionButton(
     pressedAlpha: Float = 0.3f,
     enabled: Boolean = true,
     showSelectedBackground: Boolean = true,
+    selectedShape: Shape = CircleShape,
     modifier: Modifier = Modifier,
 ) {
     val selectedBackground = isSelected && showSelectedBackground
@@ -297,7 +301,7 @@ internal fun PlayerPageActionButton(
                         compositingStrategy = CompositingStrategy.Offscreen
                     } else Modifier
                 )
-                .background(if (selectedBackground) Color.White else Color.Transparent, CircleShape),
+                .background(if (selectedBackground) Color.White else Color.Transparent, selectedShape),
             contentAlignment = Alignment.Center,
         ) {
             SfIcon(

@@ -307,6 +307,12 @@ fun SourceFeedScreen(
                         { categoryId = it.takeIf(String::isNotEmpty) },
                     ) else null,
                     if (isNavigationTab) globalProfileHeaderAction() else null,
+                    if (kind == FeedKind.HOME && isNavigationTab) meiloxHeaderAction(
+                        key = "source-feed-settings",
+                        contentDescription = stringResource(R.string.settings),
+                        onClick = { nav.navigateTopLevel(Screen.Setting.route) },
+                        overflowSystemName = "gearshape",
+                    ) { SfIcon(SfSymbol.Settings, null) } else null,
                 )
             },
         ) { padding ->
