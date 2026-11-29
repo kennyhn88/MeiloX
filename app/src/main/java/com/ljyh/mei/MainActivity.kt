@@ -111,6 +111,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
@@ -2129,25 +2130,38 @@ private fun AnimatedBottomNavigationRow(
     onSearchBoundsChanged: (androidx.compose.ui.geometry.Rect) -> Unit = {},
 ) {
     AppleMusicTabIconProvider {
-        GlasmioNavigationBarWithTrailingItem(
-            items = items,
-            trailingItem = GlasmioTabItem(Index.Search, stringResource(R.string.app_tab_search), SfSymbol.Search),
-            detachTrailingItem = !searchJoinedWithTabs,
-            selectedKey = selectedKey,
-            onExpand = onExpand,
-            onSelected = { item -> if (item == Index.Search) onSearchClick() else onSelected(item) },
-            onReselect = onSelected,
-            compactProgress = compactProgress,
-            backdrop = backdrop,
-            onItemBoundsChanged = { key, bounds -> if (key == Index.Search) onSearchBoundsChanged(bounds) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = bottomNavigationHorizontalMargin)
-                .glasmioNavigationScrollHint(hint.progress) {
-                    TransformOrigin(.5f, hint.pivotFromTop().toPx() / size.height.coerceAtLeast(1f))
-                }
-                .padding(bottom = bottomMargin),
-        )
+        // The glass bar's tab item is a fixed 50dp slot holding a 28dp icon
+        // plus a 10sp label. The label scales with the system font size, so
+        // on a large-text device the column overflows the slot and the
+        // capsule clip slices the bottoms off 主页 / 新发现 / 资料库 / 设置 /
+        // 搜索 (upstream Glasmio shrank the item from 54dp to 50dp, so the
+        // 1dp of slack it used to have is gone). Pin the font scale to 1
+        // inside the bar so the labels always render at design size; all
+        // dp geometry is untouched.
+        val barDensity = LocalDensity.current
+        CompositionLocalProvider(
+            LocalDensity provides Density(density = barDensity.density, fontScale = 1f),
+        ) {
+            GlasmioNavigationBarWithTrailingItem(
+                items = items,
+                trailingItem = GlasmioTabItem(Index.Search, stringResource(R.string.app_tab_search), SfSymbol.Search),
+                detachTrailingItem = !searchJoinedWithTabs,
+                selectedKey = selectedKey,
+                onExpand = onExpand,
+                onSelected = { item -> if (item == Index.Search) onSearchClick() else onSelected(item) },
+                onReselect = onSelected,
+                compactProgress = compactProgress,
+                backdrop = backdrop,
+                onItemBoundsChanged = { key, bounds -> if (key == Index.Search) onSearchBoundsChanged(bounds) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = bottomNavigationHorizontalMargin)
+                    .glasmioNavigationScrollHint(hint.progress) {
+                        TransformOrigin(.5f, hint.pivotFromTop().toPx() / size.height.coerceAtLeast(1f))
+                    }
+                    .padding(bottom = bottomMargin),
+            )
+        }
     }
 }
 
