@@ -101,13 +101,15 @@ fun PlaylistHeader(
     isLoading: Boolean = false,
     allowActionScroll: Boolean = false,
     playlistPortrait: Boolean = false,
+    portrait: Boolean = false,
     topPadding: Dp = 16.dp,
     copyTitle: Boolean = false,
+    titleModifier: Modifier = Modifier,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalGlassColors.current
     val actionHeight = if (horizontal) 54.dp else 44.dp
-    val actionSpacing = if (horizontal) 16.dp else 14.dp
+    val actionSpacing = if (portrait) 12.dp else if (horizontal) 16.dp else 14.dp
     val canScrollActions = horizontal || allowActionScroll
     val preferredPlayWidth = if (horizontal) 180.dp else 148.dp
     val playLabel = stringResource(R.string.pip_play)
@@ -152,11 +154,11 @@ fun PlaylistHeader(
         val coverContent: @Composable () -> Unit = {
             PlaylistCover(
                 style = playlistCoverStyle,
+                portrait = portrait,
                 cover = cover,
                 coverList = coverList,
                 size = when {
                     horizontal -> coverSize
-                    playlistPortrait -> minOf(maxWidth * 0.76f, 340.dp)
                     else -> null
                 },
                 isLoading = isLoading,
@@ -183,12 +185,14 @@ fun PlaylistHeader(
                         enabled = copyTitle && !isLoading,
                         modifier =
                             Modifier.padding(top = if (horizontal) 0.dp else 22.dp)
-                                .padding(horizontal = if (detailAction) 0.dp else 20.dp),
+                                .padding(horizontal = if (detailAction) 0.dp else 20.dp)
+                                .then(titleModifier),
                     ) { copyModifier, _ ->
                         Text(
                             text = if (isLoading) title.ifBlank { "MMMMMMMMMMMM" } else title,
                             style = when {
                                 horizontal -> IosTypography.title2.copy(fontSize = 22.sp, lineHeight = 24.sp)
+                                portrait -> IosTypography.title2.copy(fontSize = 20.sp, lineHeight = 22.sp)
                                 playlistPortrait -> IosTypography.title2.copy(fontSize = 20.sp, lineHeight = 25.sp)
                                 else -> IosTypography.title2
                             },
@@ -205,13 +209,13 @@ fun PlaylistHeader(
                             style =
                                 IosTypography.title2.copy(
                                     fontWeight = if (horizontal) FontWeight.W300 else FontWeight.W400,
-                                    fontSize = if (horizontal) 22.sp else IosTypography.subheadline.fontSize,
+                                    fontSize = if (horizontal) 22.sp else if (portrait) 18.sp else IosTypography.subheadline.fontSize,
                                     lineHeight = if (horizontal) 24.sp else IosTypography.subheadline.lineHeight,
                                 ),
                             color = colors.content,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = if (horizontal) 0.dp else 7.dp).headerPlaceholder(isLoading),
+                            modifier = Modifier.padding(top = if (horizontal) 0.dp else if (portrait) 2.dp else 7.dp).headerPlaceholder(isLoading),
                         )
                     }
 
@@ -220,17 +224,18 @@ fun PlaylistHeader(
                             if (isLoading) "MMMMMMMMMMMMMM"
                             else
                                 metadata ?: buildPlaylistMetadata(count, playCount, subscribeCount),
-                        style = IosTypography.subheadline.copy(fontWeight = FontWeight.Medium),
+                        style = if (portrait) IosTypography.subheadline.copy(fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold)
+                            else IosTypography.subheadline.copy(fontWeight = FontWeight.Medium),
                         color = colors.secondaryContent,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = if (horizontal) 0.dp else 7.dp).headerPlaceholder(isLoading),
+                        modifier = Modifier.padding(top = if (horizontal) 0.dp else if (portrait) 2.dp else 7.dp).headerPlaceholder(isLoading),
                     )
                 }
 
                 Row(
                     modifier =
-                        Modifier.padding(top = 18.dp)
+                        Modifier.padding(top = if (portrait) 12.dp else 18.dp)
                             .testTag("DetailHeaderActions")
                             .then(
                                 if (canScrollActions) Modifier.horizontalScroll(rememberScrollState())
@@ -446,18 +451,19 @@ private fun FlatDetailIconButton(
 @Composable
 private fun PlaylistCover(
     style: PlaylistCoverStyle,
+    portrait: Boolean,
     cover: String,
     coverList: List<String>,
     size: Dp? = null,
     isLoading: Boolean = false,
 ) {
-    val shape = ContinuousRoundedRectangle(14.dp)
+    val shape = ContinuousRoundedRectangle(if (portrait) 12.dp else 14.dp)
     androidx.compose.foundation.layout.Box(
         modifier =
             Modifier.testTag("DetailHeaderCover")
                 .then(
                     if (size != null) Modifier.width(size)
-                    else Modifier.fillMaxWidth(0.68f).widthIn(max = 300.dp)
+                    else Modifier.fillMaxWidth(if (portrait) 0.8f else 0.68f).widthIn(max = 300.dp)
                 )
                 .aspectRatio(1f)
                 .dropShadow(

@@ -1,7 +1,6 @@
 package com.ljyh.mei.ui.component.item
 
 import io.github.neoruaa.glasmio.core.LocalGlassColors
-import io.github.neoruaa.glasmio.glass.GlasmioMenuAnchorState
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.icons.SfSymbol
 
@@ -61,7 +60,7 @@ fun Track(
     onMoreClick: ((Rect) -> Unit)?,
     detailInkBlend: Boolean = false,
     showPressIndication: Boolean = false,
-    menuAnchorState: GlasmioMenuAnchorState? = null,
+    menuAnchorState: TrackMenuAnchorState? = null,
 ) {
     val indication = if (showPressIndication) LocalIndication.current else trackRowPressIndication()
     val artist = track.artists.joinToString(" / ") { it.name }

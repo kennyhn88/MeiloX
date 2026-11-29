@@ -11,10 +11,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -88,7 +94,9 @@ import io.github.neoruaa.glasmio.core.swipeBackExcluded
 import io.github.neoruaa.glasmio.scaffold.navigation.GlasmioNavDisplay
 import io.github.neoruaa.glasmio.scaffold.navigation.GlasmioNavHeaderMotion
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -116,6 +124,38 @@ class MainNavigationInstrumentedTest {
         PodcastsEnabledKey, DownloadsEnabledKey, CloudMusicEnabledKey, ListeningHistoryEnabledKey,
     )
     private var avatarDescription = ""
+
+    @Test
+    fun listTitleHandoffUsesBothThresholdsAndCompactOnlyStartsVisible() {
+        val showsLargeTitle = mutableStateOf(true)
+        lateinit var titleProgress: State<Float>
+        lateinit var listState: LazyListState
+        lateinit var scope: CoroutineScope
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                listState = rememberLazyListState()
+                scope = rememberCoroutineScope()
+                titleProgress = rememberMeiloXTitleCollapseState(listState, showsLargeTitle.value)
+                LazyColumn(state = listState) {
+                    item { Box(Modifier.fillMaxWidth().height(160.dp)) }
+                    items(30) { Box(Modifier.fillMaxWidth().height(56.dp)) }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val density = compose.activity.resources.displayMetrics.density
+        fun assertProgressAt(offset: Int, expected: Float) {
+            compose.runOnIdle { scope.launch { listState.scrollToItem(0, (offset * density).toInt()) } }
+            compose.runOnIdle { assertEquals(expected, titleProgress.value, .001f) }
+        }
+
+        assertProgressAt(40, 0f)
+        assertProgressAt(60, 1f)
+        assertProgressAt(40, 1f)
+        assertProgressAt(20, 0f)
+        compose.runOnIdle { showsLargeTitle.value = false }
+        compose.runOnIdle { assertEquals(1f, titleProgress.value, .001f) }
+    }
 
     @Test
     fun centerSwipesCancelAndPopOnlyPushedPages() = withNavigationPreferences {
@@ -412,6 +452,44 @@ class MainNavigationInstrumentedTest {
     }
 
     @Test
+    fun closingSearchRootRestoresThePreviousTabsDetailAfterRecreation() = withNavigationPreferences {
+        openTab(Index.Settings)
+        compose.onNodeWithText(text(R.string.general_settings)).performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick) { it() }
+        val detail = compose.onNodeWithTag("MeiloXPage:${Screen.GeneralSettings.route}", useUnmergedTree = true)
+        detail.assertIsDisplayed()
+
+        compose.onNodeWithContentDescription(text(R.string.app_tab_search)).performClick()
+        compose.onNode(hasSetTextAction()).assertIsDisplayed()
+        compose.onNodeWithContentDescription(text(R.string.navigation_back)).assertDoesNotExist()
+
+        compose.activityRule.scenario.recreate()
+        compose.onNode(hasSetTextAction()).assertIsDisplayed()
+        compose.onNodeWithContentDescription(text(R.string.cancel)).performClick()
+        detail.assertIsDisplayed()
+    }
+
+    @Test
+    fun tappingTabsRestoresTheirDetailStacksAndReselectionReturnsToRoot() = withNavigationPreferences {
+        openTab(Index.Settings)
+        compose.onNodeWithText(text(R.string.general_settings)).performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick) { it() }
+        val detail = compose.onNodeWithTag("MeiloXPage:${Screen.GeneralSettings.route}", useUnmergedTree = true)
+        detail.assertIsDisplayed()
+        openTab(Index.Home)
+        assertDestinationChrome(Index.Home, topLevel = true)
+
+        compose.activityRule.scenario.recreate()
+        openTab(Index.Settings)
+        detail.assertIsDisplayed()
+        compose.onNodeWithContentDescription(text(R.string.app_tab_search)).assertIsDisplayed()
+
+        openTab(Index.Settings)
+        assertDestinationChrome(Index.Settings, topLevel = true)
+        detail.assertDoesNotExist()
+    }
+
+    @Test
     fun settingsTitlesFollowTheirPagesWhileBackButtonRemainsShared() = withNavigationPreferences {
         openTab(Index.Settings)
         val settingsPage = "MeiloXPage:${Screen.Setting.route}"
@@ -541,19 +619,18 @@ class MainNavigationInstrumentedTest {
         }
         compose.waitUntil(timeoutMillis = 10_000) {
             hasDescription(R.string.navigation_back) == !topLevel &&
-                hasDescription(R.string.app_tab_search) == topLevel &&
+                hasDescription(R.string.app_tab_search) &&
                 compose.onAllNodes(pageTitle).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() &&
                 (!topLevel || compose.onAllNodesWithContentDescription(avatarDescription)
                     .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty())
         }
         compose.onAllNodes(pageTitle)[0].assertIsDisplayed()
+        compose.onNodeWithContentDescription(text(R.string.app_tab_search)).assertIsDisplayed()
         if (topLevel) {
             compose.onNodeWithContentDescription(text(R.string.navigation_back)).assertDoesNotExist()
-            compose.onNodeWithContentDescription(text(R.string.app_tab_search)).assertIsDisplayed()
             compose.onNodeWithContentDescription(avatarDescription).assertIsDisplayed()
         } else {
             compose.onNodeWithContentDescription(text(R.string.navigation_back)).assertIsDisplayed()
-            compose.onNodeWithContentDescription(text(R.string.app_tab_search)).assertDoesNotExist()
         }
     }
 

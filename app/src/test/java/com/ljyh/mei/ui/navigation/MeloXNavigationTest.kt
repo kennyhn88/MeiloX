@@ -3,6 +3,7 @@ package com.ljyh.mei.ui.navigation
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.unit.Velocity
+import com.ljyh.mei.ui.screen.Screen
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,6 +11,47 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MeloXNavigationTest {
+    @Test
+    fun ordinaryDetailsKeepBottomNavigationAndDedicatedBottomChromeTakesPriority() {
+        assertTrue(allowsBottomNavigation(Screen.AppearanceSettings.route))
+        assertTrue(allowsBottomNavigation("${Screen.Album.route}/42?providerId=local"))
+        assertFalse(allowsBottomNavigation(Screen.Search.route))
+        assertFalse(allowsBottomNavigation("${Screen.SearchResult.route}/query/1"))
+        assertFalse(allowsBottomNavigation("${Screen.Comment.route}/42?providerId=local"))
+        assertFalse(allowsBottomNavigation("${Screen.PrivateConversation.route}/42"))
+        assertFalse(allowsBottomNavigation(Screen.NeteaseWebLogin.route))
+    }
+
+    @Test
+    fun repeatedRoutesHaveDistinctKeysAcrossTabsAndStackPositions() {
+        val route = "${Screen.Album.route}/42?providerId=source:variant"
+        val homeEntry = MeiRoute(route)
+        val libraryEntry = MeiRoute(route, tab = Screen.Library.route)
+        val repeatedEntry = libraryEntry.copy(occurrence = 1)
+
+        assertEquals(3, setOf(homeEntry.contentKey, libraryEntry.contentKey, repeatedEntry.contentKey).size)
+        assertEquals(Screen.Library.route, repeatedEntry.contentKey.navigationTab())
+        assertEquals(route, repeatedEntry.contentKey.navigationRoute())
+    }
+
+    @Test
+    fun siblingPagesFadeAndParentChildTransitionsKeepPageMotion() {
+        val library = MeiRoute(Screen.Library.route, tab = Screen.Library.route)
+        val songs = MeiRoute("${Screen.LibraryCategory.route}/Songs", library.tab, occurrence = 1, level = 1)
+        val albums = MeiRoute("${Screen.LibraryCategory.route}/Albums", library.tab, occurrence = 2, level = 1)
+        val album = MeiRoute("${Screen.Album.route}/42", library.tab, occurrence = 3, level = 2)
+        val search = MeiRoute(Screen.Search.route, tab = Screen.Search.route)
+
+        assertTrue(usesTabMotion(songs.contentKey, albums.contentKey))
+        assertTrue(usesTabMotion(songs.copy(level = null).contentKey, albums.contentKey))
+        assertTrue(usesTabMotion(album.contentKey, search.contentKey))
+        assertFalse(usesTabMotion(songs.contentKey, songs.contentKey))
+        assertFalse(usesTabMotion(library.contentKey, songs.contentKey))
+        assertFalse(usesTabMotion(albums.contentKey, library.contentKey))
+        assertFalse(usesTabMotion(albums.contentKey, album.contentKey))
+        assertFalse(usesTabMotion(album.contentKey, albums.contentKey))
+    }
+
     @Test
     fun defaultLayoutMatchesMeloXNavigationDefaults() {
         val layout = NavigationLayout()

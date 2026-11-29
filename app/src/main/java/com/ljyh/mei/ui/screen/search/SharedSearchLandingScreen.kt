@@ -118,6 +118,7 @@ fun SharedSearchLandingScreen(
     viewModel: SearchDiscoveryViewModel = hiltViewModel(),
     providerId: String,
     sourceAction: (@Composable () -> GlasmioHeaderAction)? = null,
+    onNavigateBack: (() -> Unit)? = null,
 ) {
     androidx.compose.runtime.LaunchedEffect(providerId) { viewModel.open(providerId) }
     val state by viewModel.state.collectAsState()
@@ -147,6 +148,7 @@ fun SharedSearchLandingScreen(
             largeTitleHorizontalPadding = 16.dp,
             verticalArrangement = Arrangement.spacedBy(16.dp),
             actions = { listOfNotNull(sourceAction?.invoke()) },
+            onNavigateBack = onNavigateBack,
         ) {
             if (history.isNotEmpty()) {
                 item(key = "search-history") {

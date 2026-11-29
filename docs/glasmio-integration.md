@@ -1,18 +1,30 @@
 # Glasmio integration
 
 MeiloX uses the latest Glasmio default-branch source through the sibling source
-build described in the README. Recording, materials and effects use
-Glasmio's renderer and public API under `io.github.neoruaa.glasmio.glass.render`.
+build described in the README. The November 29, 2026 component sync uses
+[Glasmio `7a2ef85`](https://github.com/NEORUAA/Glasmio/commit/7a2ef85c3f4db7b82a138d480dbe0525af8a98da).
+Recording, materials and effects use Glasmio's renderer and public API under
+`io.github.neoruaa.glasmio.glass.render`.
 Retained third-party code keeps its attribution.
 
 ## Navigation and scrolling
 
 `GlasmioNavigationBarWithTrailingItem` owns the navigation/search material and
 interaction. Search retains its route and action independently of the main tabs.
-Its allocation is 62 dp, with a 48 dp compact material.
+Its allocation is 58 dp, with a 44 dp compact material and 50 dp expanded tab
+items. The bottom bar uses 16 sp symbol glyphs.
 
 Pushed pages use Glasmio's iOS push, pop and predictive-pop factories with the
-current layout direction and display density. Root tab changes retain their fade.
+current layout direction and display density. Each tab keeps its own page stack.
+Global Search keeps a separate stack and returns to the previous tab's current
+page when its root closes. Tab switches and sibling library categories fade.
+Reselecting the active tab in the bottom or top bar returns to its root.
+This integration requires Glasmio source at `7a2ef85` or a later compatible revision.
+
+Portrait detail pages keep the bottom tab bar. The temporary playlist locate
+button floats above the MiniPlayer without displacing the navigation. Search
+screens and pages with a comment or conversation composer use their own bottom
+controls. Page content reserves space for the controls it presents.
 
 Landscape navigation uses `GlasmioTabBar` in the measured shared top-bar slot.
 `GlasmioAdaptiveNavigationScaffold` owns the top-tabs/sidebar transition and
@@ -37,8 +49,7 @@ underneath. Page titles return when the sidebar replaces the top tabs.
 `MeiloXNavigationScrollState` adapts Glasmio's scroll-away driver to the app's real
 list and grid viewports. Each mounted route publishes its viewport through its
 existing page header. The root retains one compact history across route changes.
-Secondary pages and the player cannot drive that history; the MiniPlayer can
-restore its regular layout while the navigation fades in its previous shape.
+The active page can drive that history while bottom navigation is visible.
 
 The driver requires 96 dp of scroll range and 64 dp of consumed movement. Its
 independent hint reaches a five-percent shrink. The navigation target uses damping
@@ -55,8 +66,8 @@ MusicApplication binary. The geometry and motion below come from UIKit 27's phon
 floating accessory path. MeloX's Swift `tabViewBottomAccessory` caller supplies the
 content reference; its values are not presented as recovered Apple Music constants.
 
-Both outer accessory states are 48 dp high. The regular accessory sits 8 dp above
-the navigation. The inline accessory sits between the compact navigation and
+The regular accessory is 44 dp high and sits 8 dp above the navigation. The
+44 dp inline accessory shares the center line of the compact navigation and
 auxiliary materials, with 14 dp gaps to their visible edges. MeiloX retains its
 existing artwork, text, buttons and content layout; the migration changes the
 outer accessory shell and its motion. The Swift MeloX caller remains a reference

@@ -11,6 +11,7 @@ import com.ljyh.mei.data.model.MediaMetadata
 import com.ljyh.mei.data.model.mediaId
 import com.ljyh.mei.data.model.toMediaMetadata
 import com.ljyh.mei.source.api.*
+import com.ljyh.mei.ui.component.item.TrackMenuAnchorState
 import com.ljyh.mei.ui.component.player.PlayerViewModel
 import com.ljyh.mei.ui.component.playlist.TrackActionMenu
 import com.ljyh.mei.ui.local.LocalNavController
@@ -45,7 +46,7 @@ internal fun SourceTrackActionMessage(viewModel: SourceContentViewModel) {
 internal fun SourceTrackActions(
     selection: MutableState<Pair<Track, Rect>?>,
     viewModel: SourceContentViewModel,
-    menuAnchorState: GlasmioMenuAnchorState? = null,
+    menuAnchorState: TrackMenuAnchorState? = null,
     canDetachShareBackdrop: (() -> Boolean)? = null,
 ) {
     SourceTrackActions(
@@ -61,7 +62,7 @@ internal fun SourceTrackActions(
 internal fun SourceTrackActions(
     selection: Pair<Track, Rect>?, onDismiss: () -> Unit, viewModel: SourceContentViewModel,
     playlist: SourcePlaylist? = null,
-    menuAnchorState: GlasmioMenuAnchorState? = null,
+    menuAnchorState: TrackMenuAnchorState? = null,
     canDetachShareBackdrop: (() -> Boolean)? = null,
 ) {
     val context = LocalContext.current
@@ -73,7 +74,7 @@ internal fun SourceTrackActions(
         key(selected.first.ref, selected.second) {
             SourceTrackActions(metadata = metadata, onDismiss = onDismiss, viewModel = viewModel,
                 anchorBounds = selected.second, playerViewModel = playerViewModel, playlist = playlist,
-                menuAnchorState = menuAnchorState,
+                menuAnchorState = menuAnchorState?.sourceFor(selected.second),
                 onAddToPlaylist = { playlistTrack = metadata.trackRef },
                 onShare = { onDismiss(); share = metadata },
                 onDownloadTrack = { quality -> playerViewModel.downloadSong(metadata, context, quality) })

@@ -42,9 +42,50 @@ include(":app")
 
 // Local and CI source builds use a sibling checkout; CI provisions its pinned revision.
 if (providers.gradleProperty("glasmio.source").orNull == "true") {
-    val glasmioDirectory = file("../Glasmio")
+    val glasmioDirectory = file(providers.gradleProperty("glasmio.sourceDir").getOrElse("../Glasmio"))
     require(glasmioDirectory.resolve("settings.gradle.kts").isFile) {
-        "-Pglasmio.source=true requires a Glasmio checkout beside MeiloX."
+        "-Pglasmio.source=true requires Glasmio source at $glasmioDirectory."
     }
-    includeBuild(glasmioDirectory)
+    // Apply the player-specific menu motion without changing the supplied checkout.
+    val patch = file("gradle/patches/glasmio-player-menu-motion.patch")
+    val patchedSource = file(".gradle/glasmio-player-menu/source")
+    val sourceStamp = patchedSource.resolveSibling("inputs")
+    val excluded = setOf(".git", ".gradle", ".kotlin", ".idea", "build")
+    val originals = glasmioDirectory.walkTopDown()
+        .onEnter { it == glasmioDirectory || it.name !in excluded }
+        .filter { it.isFile && it.name != "local.properties" }
+        .toList()
+    val stamp = buildString {
+        appendLine(glasmioDirectory.canonicalPath)
+        appendLine(patch.readText())
+        for (original in originals.sortedBy { it.path }) {
+            appendLine("${original.relativeTo(glasmioDirectory)}:${original.length()}:${original.lastModified()}")
+        }
+    }
+    if (!patchedSource.resolve("settings.gradle.kts").isFile ||
+        !sourceStamp.isFile || sourceStamp.readText() != stamp
+    ) {
+        sourceStamp.delete()
+        check(patchedSource.deleteRecursively()) { "Could not reset the patched Glasmio source." }
+        for (original in originals) {
+            original.copyTo(patchedSource.resolve(original.relativeTo(glasmioDirectory)))
+        }
+        providers.exec {
+            workingDir(rootDir)
+            commandLine("git", "apply", "--whitespace=nowarn",
+                "--directory=${patchedSource.relativeTo(rootDir).invariantSeparatorsPath}", patch.absolutePath)
+        }.result.get()
+        sourceStamp.writeText(stamp)
+    }
+    val sdkProperties = glasmioDirectory.resolve("local.properties").takeIf { it.isFile }
+        ?: file("local.properties")
+    val generatedSdkProperties = patchedSource.resolve("local.properties")
+    if (sdkProperties.isFile && (!generatedSdkProperties.isFile ||
+        generatedSdkProperties.readText() != sdkProperties.readText())
+    ) {
+        sdkProperties.copyTo(generatedSdkProperties, overwrite = true)
+    }
+    includeBuild(patchedSource) {
+        name = "glasmio-player-menu"
+    }
 }
