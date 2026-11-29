@@ -240,6 +240,7 @@
     <string name="appearance_accent_color">Accent color</string>
     <string name="appearance_accent_dynamic">Artwork</string>
     <string name="appearance_accent_default">Default</string>
+    <string name="appearance_accent_blue">Blue</string>
     <string name="appearance_accent_custom">Custom</string>
     <string name="color_picker_grid">Grid</string>
     <string name="color_picker_spectrum">Spectrum</string>

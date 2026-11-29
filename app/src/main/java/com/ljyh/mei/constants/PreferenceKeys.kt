@@ -51,6 +51,9 @@ val MusicQualityKey = stringPreferencesKey("musicQuality")
 val DynamicThemeKey = booleanPreferencesKey("dynamicTheme")
 const val DefaultAccentColorArgb = 0xFFFF3B30L
 val AccentColorKey = longPreferencesKey("accentColor")
+val AccentColorModeKey = stringPreferencesKey("accentColorMode")
+const val AppleMusicAccentBlueLightArgb = 0xFF0088FFL
+const val AppleMusicAccentBlueDarkArgb = 0xFF0091FFL
 const val DefaultInterfaceLetterSpacing = 0.4f
 const val MaxInterfaceLetterSpacing = 1.4f
 val InterfaceLetterSpacingKey = floatPreferencesKey("interfaceLetterSpacing")
@@ -174,6 +177,8 @@ enum class LibraryStyle {
 }
 
 enum class AppAppearance { System, Light, Dark }
+
+enum class AccentColorMode { Default, Blue, Custom }
 
 enum class AudioOutputMode { AudioTrack, AAudio, OpenSLES, UsbBitPerfect }
 

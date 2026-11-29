@@ -244,6 +244,7 @@
     <string name="color_picker_grid">網格</string>
     <string name="color_picker_spectrum">光譜</string>
     <string name="color_picker_sliders">滑桿</string>
+    <string name="appearance_accent_blue">藍色</string>
     <string name="color_picker_opacity">不透明度</string>
     <string name="appearance_playlist">歌單</string>
     <string name="appearance_playlist_cover">歌單封面樣式</string>

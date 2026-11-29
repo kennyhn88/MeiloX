@@ -14,6 +14,10 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.sqlite.db.SimpleSQLiteQuery
 import com.ljyh.mei.constants.AccompanimentLyricTextBoldKey
+import com.ljyh.mei.constants.AccentColorKey
+import com.ljyh.mei.constants.AccentColorMode
+import com.ljyh.mei.constants.AccentColorModeKey
+import com.ljyh.mei.constants.DefaultAccentColorArgb
 import com.ljyh.mei.constants.NormalLyricTextBoldKey
 import com.ljyh.mei.constants.NormalLyricTextWeightKey
 import com.ljyh.mei.constants.TranslationLyricTextWeightKey
@@ -133,6 +137,39 @@ inline fun <reified T : Enum<T>> rememberEnumPreference(
 
             override fun component1() = value
             override fun component2(): (T) -> Unit = { value = it }
+        }
+    }
+}
+
+@Composable
+fun rememberAccentColorMode(): MutableState<AccentColorMode> {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val state = remember(context) {
+        context.dataStore.data
+            .map { preferences ->
+                val legacyMode = if (
+                    (preferences[AccentColorKey] ?: DefaultAccentColorArgb) == DefaultAccentColorArgb
+                ) AccentColorMode.Default else AccentColorMode.Custom
+                preferences[AccentColorModeKey].toEnum(defaultValue = legacyMode)
+            }
+            .distinctUntilChanged()
+    }.collectAsState(initial = AccentColorMode.Default)
+
+    return remember(state, context, coroutineScope) {
+        object : MutableState<AccentColorMode> {
+            override var value: AccentColorMode
+                get() = state.value
+                set(value) {
+                    coroutineScope.launch {
+                        context.dataStore.edit {
+                            it[AccentColorModeKey] = value.name
+                        }
+                    }
+                }
+
+            override fun component1() = value
+            override fun component2(): (AccentColorMode) -> Unit = { value = it }
         }
     }
 }

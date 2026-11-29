@@ -240,6 +240,7 @@
   <string name="appearance_accent_color">アクセントカラー</string>
   <string name="appearance_accent_dynamic">アートワーク</string>
   <string name="appearance_accent_default">デフォルト</string>
+  <string name="appearance_accent_blue">ブルー</string>
   <string name="appearance_accent_custom">カスタム</string>
   <string name="color_picker_grid">グリッド</string>
   <string name="color_picker_spectrum">スペクトラム</string>

@@ -38,7 +38,7 @@ import io.github.neoruaa.glasmio.icons.GlasmioIconProvider
 import io.github.neoruaa.glasmio.scaffold.LocalPageOverscrollFactory
 import top.yukonga.miuix.kmp.utils.MiuixOverscrollFactory
 
-/** Raw custom or dynamic accent; null selects the current mode's default accent. */
+/** Raw custom, blue, or dynamic accent; null selects the current mode's default accent. */
 val LocalAccentSeedColor = staticCompositionLocalOf<Color?> { null }
 private val LocalDynamicAccent = staticCompositionLocalOf { false }
 val LocalInterfaceLetterSpacing = compositionLocalOf { DefaultInterfaceLetterSpacing.sp }

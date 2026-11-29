@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.ljyh.mei.R
 import com.ljyh.mei.constants.TranslationLyricTextWeightKey
 import com.ljyh.mei.constants.AccentColorKey
+import com.ljyh.mei.constants.AccentColorMode
 import com.ljyh.mei.constants.AccompanimentLyricTextSizeKey
 import com.ljyh.mei.constants.ColorfulDetailBackgroundsKey
 import com.ljyh.mei.constants.DebugKey
@@ -84,6 +85,7 @@ import com.ljyh.mei.ui.navigation.ContentFeature
 import com.ljyh.mei.ui.navigation.LibraryPage
 import com.ljyh.mei.utils.rememberEnumPreference
 import com.ljyh.mei.utils.rememberPreference
+import com.ljyh.mei.utils.rememberAccentColorMode
 import io.github.neoruaa.glasmio.glass.render.isRuntimeShaderSupported
 import kotlin.math.roundToInt
 
@@ -99,7 +101,7 @@ fun AppearanceSettings(
         rememberPreference(ColorfulDetailBackgroundsKey, true)
     val (accentColorArgb, setAccentColorArgb) = rememberPreference(AccentColorKey, DefaultAccentColorArgb)
     val (letterSpacing, setLetterSpacing) = rememberPreference(InterfaceLetterSpacingKey, DefaultInterfaceLetterSpacing)
-    val customAccent = accentColorArgb != DefaultAccentColorArgb
+    val (accentColorMode, setAccentColorMode) = rememberAccentColorMode()
     var showColorPicker by remember { mutableStateOf(false) }
     val (playlistStyle, setPlaylistStyle) = rememberEnumPreference(PlaylistCoverStyleKey, PlaylistCoverStyle.Combination)
     val (playlistHeader, setPlaylistHeader) = rememberPreference(PlaylistTrackTableHeaderKey, false)
@@ -160,17 +162,18 @@ fun AppearanceSettings(
                 AppearanceChoice(
                     R.string.appearance_accent_color,
                     "paintpalette.fill",
-                    customAccent,
-                    listOf(false, true),
-                    { isCustom ->
-                        stringResource(
-                            if (isCustom) R.string.appearance_accent_custom
-                            else R.string.appearance_accent_default,
-                        )
+                    accentColorMode,
+                    listOf(AccentColorMode.Default, AccentColorMode.Blue, AccentColorMode.Custom),
+                    { mode ->
+                        stringResource(when (mode) {
+                            AccentColorMode.Default -> R.string.appearance_accent_default
+                            AccentColorMode.Blue -> R.string.appearance_accent_blue
+                            AccentColorMode.Custom -> R.string.appearance_accent_custom
+                        })
                     },
-                    { isCustom ->
-                        if (isCustom) showColorPicker = true
-                        else setAccentColorArgb(DefaultAccentColorArgb)
+                    { mode ->
+                        setAccentColorMode(mode)
+                        if (mode == AccentColorMode.Custom) showColorPicker = true
                     },
                     enabled = !dynamicTheme,
                 )
