@@ -128,7 +128,7 @@
     <string name="pip_pause">暂停</string>
     <string name="pip_next">下一首</string>
     <string name="lyrics_waiting">等待歌词</string>
-    <string name="app_name">MeiloX</string>
+    <string name="app_name">AM音乐</string>
     <string name="app_name_en">MeiloX</string>
     <string name="music_player">音乐播放器</string>
     <string name="error_no_internet">无网络连接</string>
@@ -451,12 +451,12 @@
     <string name="tempo_matching">速度匹配</string>
     <string name="maximum_tempo_adjustment">最大速度调整 · %1$d%%</string>
     <string name="suggestions_available">有可用的搜索建议</string>
-    <string name="app_tab_home">首页</string>
+    <string name="app_tab_home">主页</string>
     <string name="app_tab_recommended">推荐</string>
     <string name="app_tab_music">音乐</string>
-    <string name="app_tab_podcasts">播客</string>
-    <string name="app_tab_explore">发现</string>
-    <string name="app_tab_library">媒体库</string>
+    <string name="app_tab_podcasts">广播</string>
+    <string name="app_tab_explore">新发现</string>
+    <string name="app_tab_library">资料库</string>
     <string name="app_tab_library_songs">收藏歌曲</string>
     <string name="app_tab_library_playlists">收藏歌单</string>
     <string name="app_tab_library_podcasts">订阅播客</string>

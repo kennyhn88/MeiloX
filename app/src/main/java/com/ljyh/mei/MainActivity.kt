@@ -299,6 +299,7 @@ import com.ljyh.mei.ui.screen.source.navigateSourceContent
 import com.ljyh.mei.ui.navigation.MeiNavEntryViewModelStoreOwner
 import com.ljyh.mei.ui.navigation.MeiNavigator
 import com.ljyh.mei.ui.navigation.MeiRoute
+import com.ljyh.mei.ui.navigation.AppleMusicTabIconProvider
 import com.ljyh.mei.ui.theme.MusicTheme
 import com.ljyh.mei.ui.theme.LocalAccentSeedColor
 import com.ljyh.mei.utils.log.CrashHandler
@@ -2160,23 +2161,25 @@ private fun AnimatedBottomNavigationRow(
     bottomMargin: Dp,
     onSearchBoundsChanged: (androidx.compose.ui.geometry.Rect) -> Unit = {},
 ) {
-    GlasmioNavigationBarWithTrailingItem(
-        items = items,
-        trailingItem = GlasmioTabItem(Index.Search, stringResource(R.string.app_tab_search), SfSymbol.Search),
-        selectedKey = selectedKey,
-        onExpand = onExpand,
-        onSelected = { item -> if (item == Index.Search) onSearchClick() else onSelected(item) },
-        compactProgress = compactProgress,
-        backdrop = backdrop,
-        onItemBoundsChanged = { key, bounds -> if (key == Index.Search) onSearchBoundsChanged(bounds) },
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = bottomNavigationHorizontalMargin)
-            .glasmioNavigationScrollHint(hint.progress) {
-                TransformOrigin(.5f, hint.pivotFromTop().toPx() / size.height.coerceAtLeast(1f))
-            }
-            .padding(bottom = bottomMargin),
-    )
+    AppleMusicTabIconProvider {
+        GlasmioNavigationBarWithTrailingItem(
+            items = items,
+            trailingItem = GlasmioTabItem(Index.Search, stringResource(R.string.app_tab_search), SfSymbol.Search),
+            selectedKey = selectedKey,
+            onExpand = onExpand,
+            onSelected = { item -> if (item == Index.Search) onSearchClick() else onSelected(item) },
+            compactProgress = compactProgress,
+            backdrop = backdrop,
+            onItemBoundsChanged = { key, bounds -> if (key == Index.Search) onSearchBoundsChanged(bounds) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = bottomNavigationHorizontalMargin)
+                .glasmioNavigationScrollHint(hint.progress) {
+                    TransformOrigin(.5f, hint.pivotFromTop().toPx() / size.height.coerceAtLeast(1f))
+                }
+                .padding(bottom = bottomMargin),
+        )
+    }
 }
 
 private fun playerAwareWindowInsetsForRoute(
