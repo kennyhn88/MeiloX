@@ -216,20 +216,34 @@ internal fun sourceItemSubtitle(item: SourceItem): String = when (item) {
 internal fun sourceOptionsHeaderAction(
     key: String, icon: String, description: String, selected: String,
     options: List<Pair<String, String>>, onSelect: (String) -> Unit,
+    onOpenSettings: (() -> Unit)? = null,
 ): GlasmioHeaderAction {
     var expanded by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<String?>(null) }
+    var pendingSettings by remember { mutableStateOf(false) }
     val anchor = rememberGlasmioMenuAnchorState()
-    GlasmioMenu(expanded = expanded, onExpandedChange = { expanded = it }, itemCount = options.size.coerceAtLeast(1),
+    GlasmioMenu(expanded = expanded, onExpandedChange = { expanded = it },
+        itemCount = options.size.coerceAtLeast(1) + if (onOpenSettings != null) 1 else 0,
         menuAnchorState = anchor, externalAnchorBounds = anchor.liveBounds,
-        onClosed = { val next = pending; pending = null; next?.let(onSelect) }, anchor = {}) { backdrop, close ->
+        onClosed = {
+            val next = pending
+            val openSettings = pendingSettings
+            pending = null
+            pendingSettings = false
+            if (openSettings) onOpenSettings?.invoke() else next?.let(onSelect)
+        }, anchor = {}) { backdrop, close ->
         options.forEach { (id, title) ->
             GlasmioMenuItem(title, systemName = if (id == selected) "checkmark" else null, backdrop = backdrop,
                 onClick = { pending = id.takeUnless { it == selected }; close() })
         }
         if (options.isEmpty()) GlasmioMenuItem("暂无内容", enabled = false, backdrop = backdrop, onClick = {})
+        if (onOpenSettings != null) GlasmioMenuItem(
+            stringResource(R.string.settings), backdrop = backdrop,
+            onClick = { pendingSettings = true; close() },
+        )
     }
-    return meiloxHeaderAction(key, description, onClick = { expanded = true }, enabled = options.isNotEmpty(), menuAnchor = anchor) {
+    return meiloxHeaderAction(key, description, onClick = { expanded = true },
+        enabled = options.isNotEmpty() || onOpenSettings != null, menuAnchor = anchor) {
         SfIcon(icon, null, size = 22.dp)
     }
 }
@@ -259,6 +273,24 @@ fun SourceContentScreen(ref: ContentRef, viewModel: SourceContentViewModel = hil
         viewModel = viewModel, queueRequest = SourceContentRequest.Detail(ref), shuffle = true,
         preserveRepeatMode = false, randomStart = true)
     LaunchedEffect(ref) { viewModel.open(SourceContentRequest.Detail(ref), artistLogo = ref is ArtistRef) }
+    var automaticDetailRetryAttempted by remember(ref) { mutableStateOf(false) }
+    LaunchedEffect(ref, state.loading, state.error, state.detail) {
+        val isCollectionPage = ref is PlaylistRef || ref is AlbumRef
+        val retryableError = state.error == SourceErrorCode.NETWORK ||
+            state.error == SourceErrorCode.TIMEOUT || state.error == SourceErrorCode.UNAVAILABLE ||
+            state.error == SourceErrorCode.NOT_FOUND
+        if (automaticDetailRetryAttempted || !isCollectionPage || state.loading || !retryableError ||
+            state.detail?.ref != ref || state.items.isNotEmpty()) return@LaunchedEffect
+        automaticDetailRetryAttempted = true
+        delay(600)
+        val latest = viewModel.state.value
+        val stillRetryable = latest.error == SourceErrorCode.NETWORK ||
+            latest.error == SourceErrorCode.TIMEOUT || latest.error == SourceErrorCode.UNAVAILABLE ||
+            latest.error == SourceErrorCode.NOT_FOUND
+        if (stillRetryable && !latest.loading && latest.detail?.ref == ref && latest.items.isEmpty()) {
+            viewModel.refresh()
+        }
+    }
     val provider = providers.firstOrNull { it.id == ref.providerId && it.status == SourceStatus.READY }
     val collections = (provider as? CollectionCapability)?.takeIf {
         SourceCapability.COLLECTIONS in provider.capabilities && ref.type in it.collectionTypes

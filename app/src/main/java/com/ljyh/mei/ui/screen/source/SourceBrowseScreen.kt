@@ -299,20 +299,19 @@ fun SourceFeedScreen(
             backgroundColor = if (glassColors.isDark) glassColors.groupedBackground else Color.White,
             actions = {
                 listOfNotNull(
-                    if (providerId == null) sourceOptionsHeaderAction("source-feed-provider", "music.note.list", "切换音源", selectedId,
-                        choices.map { it.id to it.displayName }, viewModel::selectProvider) else null,
+                    if (providerId == null) sourceOptionsHeaderAction(
+                        "source-feed-provider", "music.note.list", "切换音源", selectedId,
+                        choices.map { it.id to it.displayName }, viewModel::selectProvider,
+                        onOpenSettings = if (kind == FeedKind.HOME && isNavigationTab) {
+                            { nav.navigateTopLevel(Screen.Setting.route) }
+                        } else null,
+                    ) else null,
                     if (kind != FeedKind.DISCOVER && categories.isNotEmpty()) sourceOptionsHeaderAction(
                         "source-feed-category", "line.3.horizontal.decrease", "内容分类", categoryId ?: categories.first().id,
                         categories.map { it.id to it.title },
                         { categoryId = it.takeIf(String::isNotEmpty) },
                     ) else null,
                     if (isNavigationTab) globalProfileHeaderAction() else null,
-                    if (kind == FeedKind.HOME && isNavigationTab) meiloxHeaderAction(
-                        key = "source-feed-settings",
-                        contentDescription = stringResource(R.string.settings),
-                        onClick = { nav.navigateTopLevel(Screen.Setting.route) },
-                        overflowSystemName = "gearshape",
-                    ) { SfIcon(SfSymbol.Settings, null) } else null,
                 )
             },
         ) { padding ->
