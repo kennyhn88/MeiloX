@@ -687,7 +687,7 @@
     <string name="lyric_copy_failed">复制歌词失败</string>
     <string name="content_settings">内容设置</string>
     <string name="content_modules">内容模块</string>
-    <string name="content_podcasts">播客</string>
+    <string name="content_podcasts">广播</string>
     <string name="content_podcasts_description">播客发现、订阅与节目</string>
     <string name="content_downloads">下载</string>
     <string name="content_downloads_description">离线音乐与下载管理</string>

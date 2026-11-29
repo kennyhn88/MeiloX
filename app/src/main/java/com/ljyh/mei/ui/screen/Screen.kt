@@ -94,7 +94,7 @@ enum class Index(
 ) {
     Home(Screen.Home.route, R.string.app_tab_home, SfSymbol.HouseFilled),
     FindMusic(Screen.FindMusic.route, R.string.app_tab_explore, SfSymbol.SafariFilled),
-    Podcasts(Screen.Podcasts.route, R.string.app_tab_podcasts, SfSymbol.RadioFilled, ContentFeature.Podcasts),
+    Podcasts(Screen.Podcasts.route, R.string.app_tab_podcasts, SfSymbol.RadioWaves, ContentFeature.Podcasts),
     Library(Screen.Library.route, R.string.app_tab_library, SfSymbol.MusicNoteSquareStackFilled),
     Downloads(Screen.DownloadManage.route, R.string.app_tab_library_downloads, SfSymbol.DownloadFilled, ContentFeature.Downloads),
     Cloud(Screen.CloudMusic.route, R.string.app_tab_library_cloud, SfSymbol.CloudFilled, ContentFeature.CloudMusic),

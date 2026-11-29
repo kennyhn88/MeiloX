@@ -27,6 +27,7 @@ private class AppleMusicTabIconResolver(context: Context) : GlasmioIconResolver 
         "house.fill" to R.drawable.apple_music_tab_home,
         "safari.fill" to R.drawable.apple_music_tab_browse,
         "music.note.square.stack.fill" to R.drawable.apple_music_tab_library,
+        "dot.radiowaves.left.and.right" to R.drawable.apple_music_tab_radio,
         "radio.fill" to R.drawable.apple_music_tab_radio,
         "magnifyingglass" to R.drawable.apple_music_tab_search,
     )
