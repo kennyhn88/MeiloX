@@ -111,13 +111,14 @@ private data class FocusState(
     val quietInterval: IntRange?,
 )
 
-private const val DimLyricBrightness = 0.4f
+private const val DimLyricBrightness = 0.12f
 private const val BrowsingLyricBrightness = 0.72f
 private const val LyricBrightnessSteps = 96
-private const val MaxLyricBlurDistance = 4
 private const val LyricBlurStepsPerPx = 2
 private const val MaxCachedLyricBlurPx = 24
-private val lyricFocusTransition = tween<Float>(300)
+private val lyricFocusTransition = tween<Float>(120)
+private val lyricBlurTransition = tween<Float>(260)
+private val MeloXLyricLineSpacing = 28.dp
 private val lyricRowShape = ContinuousRoundedRectangle(8.dp)
 
 private val lyricBrightnessFilters by lazy {
@@ -144,6 +145,13 @@ private fun cachedLyricBlurEffect(radius: Float): BlurEffect? {
         val quantized = step.toFloat() / LyricBlurStepsPerPx
         BlurEffect(quantized, quantized, TileMode.Clamp)
     }
+}
+
+private fun lyricDistanceOpacity(distance: Int): Float = when {
+    distance <= 0 -> 1f
+    distance == 1 -> 0.56f
+    distance == 2 -> 0.34f
+    else -> (0.34f - (distance - 2) * 0.07f).coerceAtLeast(0.12f)
 }
 
 internal fun lyricEdgeFadeBrush(height: Float, top: Float, bottom: Float): Brush? {
@@ -198,7 +206,7 @@ internal fun PlayerLyricsView(
     breathingDotsDefaults: KaraokeBreathingDotsDefaults = KaraokeBreathingDotsDefaults(),
     phoneticTextStyle: TextStyle = normalLineTextStyle.copy(
         fontSize = if (normalLineTextStyle.fontSize == androidx.compose.ui.unit.TextUnit.Unspecified) 13.sp
-            else (normalLineTextStyle.fontSize.value * 0.5f).coerceAtLeast(12f).sp,
+            else (normalLineTextStyle.fontSize.value * 0.65f).coerceAtLeast(13f).sp,
         fontWeight = FontWeight.Normal,
     ),
     blendMode: BlendMode = BlendMode.Plus,
@@ -208,7 +216,7 @@ internal fun PlayerLyricsView(
     isVerbatim: Boolean = true,
     offset: Dp = 32.dp,
     keepAliveZone: Dp = 100.dp,
-    blurDelta: Float = 3f,
+    blurDelta: Float = 0.8f,
     showDebugRectangles: Boolean = false,
     placementGeneration: Int = 0,
     translationLineTextStyle: TextStyle = LocalTextStyle.current,
@@ -236,7 +244,6 @@ internal fun PlayerLyricsView(
     val translationTextStyle = translationLineTextStyle.copy(lineHeight = 1.2.em)
     val stableOffset = remember(offset) { offset }
     val stableBlendMode = remember(blendMode) { blendMode }
-    val inactiveRowBrightness = if (isBrowsing) BrowsingLyricBrightness else DimLyricBrightness
 
     val textMeasurer = rememberTextMeasurer()
     val layoutCache = remember(
@@ -307,6 +314,7 @@ internal fun PlayerLyricsView(
                 LazyColumn(
                     state = listState,
                     userScrollEnabled = isInteractive,
+                    verticalArrangement = Arrangement.spacedBy(MeloXLyricLineSpacing),
                     modifier = listModifier
                         .fillMaxSize()
                         .then(contentModifier)
@@ -417,7 +425,7 @@ internal fun PlayerLyricsView(
 
                         val blurDistance by remember(distanceWeightState) {
                             derivedStateOf {
-                                distanceWeightState.value.coerceAtMost(MaxLyricBlurDistance)
+                                distanceWeightState.value
                             }
                         }
 
@@ -460,8 +468,11 @@ internal fun PlayerLyricsView(
 
 
                             val targetBlurRadius = if (useBlurEffect && !isBrowsing && !isManualScrolling) {
-                                blurDistance * blurDelta
+                                ((blurDistance.toFloat() - 1.35f).coerceAtLeast(0f) * 3.1f)
+                                    .coerceAtMost(10f) * blurDelta
                             } else 0f
+                            val targetBrightness = if (isBrowsing) BrowsingLyricBrightness
+                                else lyricDistanceOpacity(distanceWeightState.value)
 
                             when (line) {
                                 is KaraokeLine -> {
@@ -472,7 +483,7 @@ internal fun PlayerLyricsView(
                                             onLineClicked = { onLineClicked(line) },
                                             onLinePressed = { onLinePressed(line) },
                                             blurRadius = targetBlurRadius,
-                                            inactiveBrightness = inactiveRowBrightness,
+                                            inactiveBrightness = targetBrightness,
                                             blendMode = stableBlendMode,
                                             isInteractive = isInteractive,
                                         ) {
@@ -546,7 +557,7 @@ internal fun PlayerLyricsView(
                                         onLineClicked = { onLineClicked(line) },
                                         onLinePressed = { onLinePressed(line) },
                                         blurRadius = targetBlurRadius,
-                                        inactiveBrightness = inactiveRowBrightness,
+                                        inactiveBrightness = targetBrightness,
                                         blendMode = stableBlendMode,
                                         isInteractive = isInteractive,
                                     ) {
@@ -589,22 +600,22 @@ private fun PlayerLyricsLineItem(
     content: @Composable () -> Unit,
 ) {
     val scale by animateFloatAsState(
-        if (isFocused) 1f else 0.98f,
+        if (isFocused) 1.02f else 1f,
         if (isFocused) tween(600, easing = LinearOutSlowInEasing) else tween(300, easing = EaseInOut),
-        label = "Lyric row scale",
+        label = "MeloX lyric row scale",
     )
     val brightness by animateFloatAsState(
         if (isFocused) 1f else inactiveBrightness,
         lyricFocusTransition,
         label = "Lyric row brightness",
     )
-    val blur = animateFloatAsState(blurRadius, lyricFocusTransition, label = "Lyric row blur")
+    val blur = animateFloatAsState(blurRadius, lyricBlurTransition, label = "MeloX lyric row blur")
     Box(
         modifier = Modifier.fillMaxWidth()
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-                transformOrigin = TransformOrigin(if (isRightAligned) 1f else 0f, 1f)
+                transformOrigin = TransformOrigin(if (isRightAligned) 1f else 0f, 0f)
                 this.blendMode = blendMode
                 compositingStrategy = CompositingStrategy.Offscreen
                 renderEffect = cachedLyricBlurEffect(blur.value)

@@ -154,7 +154,7 @@ fun LyricScreen(
     controlsFadeRange: (Float) -> ClosedFloatingPointRange<Float>? = { null },
     showSourceBadge: Boolean = true,
     controlsAutoHideBlocked: Boolean = false,
-    lyricOffset: Dp = 48.dp,
+    lyricOffset: Dp? = null,
     centerMainLyric: Boolean = false,
     mainLyricAnchorFraction: Float? = null,
 ) {
@@ -166,12 +166,12 @@ fun LyricScreen(
     val isPlaying by playerConnection.isPlaying.collectAsStateWithLifecycle()
     val (normalLyricTextSize, _) = rememberEnumPreference(
         NormalLyricTextSizeKey,
-        LyricTextSize.Size28
+        LyricTextSize.Size34
     )
     val (primaryWeight, _) = rememberPreference(NormalLyricTextWeightKey, 700)
     val (translationLyricTextSize, _) = rememberEnumPreference(
         AccompanimentLyricTextSizeKey,
-        LyricTextSize.Size18
+        LyricTextSize.Size22
     )
     val (translationWeight, _) = rememberPreference(TranslationLyricTextWeightKey, 700)
     val (translationEnabled, _) = rememberPreference(LyricTranslationEnabledKey, true)
@@ -181,17 +181,19 @@ fun LyricScreen(
     val (longToneEnabled, _) = rememberPreference(LyricLongToneEnabledKey, true)
     val mainTextStyle = LocalTextStyle.current.copy(
         fontSize = normalLyricTextSize.text.coerceIn(16, 48).sp,
+        lineHeight = 1.2.em,
         fontWeight = FontWeight(primaryWeight.coerceIn(100, 900)),
         textMotion = TextMotion.Animated,
     )
     val translationTextStyle = LocalTextStyle.current.copy(
         fontSize = translationLyricTextSize.text.coerceIn(16, 36).sp,
+        lineHeight = 1.2.em,
         fontWeight = FontWeight(translationWeight.coerceIn(100, 900)),
         textMotion = TextMotion.Animated,
     )
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val mainLyricAnchor = mainLyricAnchorFraction ?: if (centerMainLyric) 0.5f else null
+    val mainLyricAnchor = mainLyricAnchorFraction ?: if (centerMainLyric) 0.5f else 0.25f
     val autoMix = LocalAutoMixVisuals.current?.takeIf { active && contentVisible }
     val lyricManager = playerConnection.service.lyricManager
     val incomingMetadata = autoMix?.incoming
@@ -240,6 +242,10 @@ fun LyricScreen(
         }
     }
     var lyricWidthPx by remember { mutableIntStateOf(0) }
+    var lyricViewportHeightPx by remember { mutableIntStateOf(0) }
+    val effectiveLyricOffset = lyricOffset ?: with(density) {
+        (lyricViewportHeightPx * (if (centerMainLyric) 0.5f else 0.25f)).toDp()
+    }
     val manualScroll = remember(displayedLyrics.lyricLine, playerConnection.player) {
         LyricManualScrollState()
     }
@@ -316,6 +322,7 @@ fun LyricScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
+                .onSizeChanged { lyricViewportHeightPx = it.height }
                 .onGloballyPositioned { badgeHostCoordinates = it }
                 .then(controlsGesture),
         ) {
@@ -353,7 +360,7 @@ fun LyricScreen(
                     // to animate from. Keep a full window laid out beyond each edge.
                     val keepAliveZone = LocalConfiguration.current.screenHeightDp.dp
                     val keepAliveZonePx = with(LocalDensity.current) { keepAliveZone.roundToPx() }
-                    val lyricOffsetPx = with(LocalDensity.current) { lyricOffset.roundToPx() }
+                    val lyricOffsetPx = with(density) { effectiveLyricOffset.roundToPx() }
                     var focusPosition by remember(player) { mutableIntStateOf(initialPosition.toInt()) }
                     var renderPosition by remember(player) { mutableIntStateOf(initialPosition.toInt()) }
                     var placementGeneration by remember(player) { mutableIntStateOf(0) }
@@ -639,9 +646,11 @@ fun LyricScreen(
                                     .padding(vertical = rendererVerticalPadding)
                                     .clipToBounds(),
                                 normalLineTextStyle = mainTextStyle,
-                                accompanimentLineTextStyle = mainTextStyle.copy(fontSize = 18.sp),
+                                accompanimentLineTextStyle = mainTextStyle.copy(
+                                    fontSize = (normalLyricTextSize.text * 0.65f).sp,
+                                ),
                                 translationLineTextStyle = translationTextStyle,
-                                offset = lyricOffset,
+                                offset = effectiveLyricOffset,
                                 keepAliveZone = keepAliveZone,
                                 placementGeneration = placementGeneration,
                                 topFadeHeight = topFadeHeight,
@@ -691,7 +700,7 @@ fun LyricScreen(
                         glowEnabled = glowEnabled,
                         liftEnabled = liftEnabled,
                         longToneEnabled = longToneEnabled,
-                        lyricOffset = lyricOffset,
+                        lyricOffset = effectiveLyricOffset,
                         mainLyricAnchor = mainLyricAnchor,
                         rendererVerticalPadding = rendererVerticalPadding,
                         topFadeHeight = topFadeHeight,
@@ -860,7 +869,9 @@ internal fun IncomingLyricLayer(
         modifier = modifier.onSizeChanged { lyricWidthPx = it.width },
         listModifier = Modifier.padding(vertical = rendererVerticalPadding).clipToBounds(),
         normalLineTextStyle = normalTextStyle,
-        accompanimentLineTextStyle = normalTextStyle.copy(fontSize = 18.sp),
+        accompanimentLineTextStyle = normalTextStyle.copy(
+            fontSize = (normalTextStyle.fontSize.value * 0.65f).sp,
+        ),
         translationLineTextStyle = translationTextStyle,
         offset = lyricOffset,
         keepAliveZone = 0.dp,

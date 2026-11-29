@@ -143,9 +143,9 @@ fun AppearanceSettings(
     val (meshSubdivision, setMeshSubdivision) = rememberPreference(MeshSubdivisionKey, 50)
     val (meshStatic, setMeshStatic) = rememberPreference(MeshStaticModeKey, false)
     val (meshPlaying, setMeshPlaying) = rememberPreference(MeshPlayingKey, true)
-    val (primarySize, setPrimarySize) = rememberEnumPreference(NormalLyricTextSizeKey, LyricTextSize.Size28)
+    val (primarySize, setPrimarySize) = rememberEnumPreference(NormalLyricTextSizeKey, LyricTextSize.Size34)
     val (primaryWeight, setPrimaryWeight) = rememberPreference(NormalLyricTextWeightKey, 700)
-    val (secondarySize, setSecondarySize) = rememberEnumPreference(AccompanimentLyricTextSizeKey, LyricTextSize.Size18)
+    val (secondarySize, setSecondarySize) = rememberEnumPreference(AccompanimentLyricTextSizeKey, LyricTextSize.Size22)
     val (secondaryWeight, setSecondaryWeight) = rememberPreference(TranslationLyricTextWeightKey, 700)
     val (debug, setDebug) = rememberPreference(DebugKey, false)
 
