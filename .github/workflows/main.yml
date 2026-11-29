@@ -152,8 +152,7 @@ jobs:
           token: ${{ github.token }}
 
   prerelease:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: build
+if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/am-music-beta253')    needs: build
     runs-on: ubuntu-latest
     concurrency:
       group: meilox-rolling-prerelease
