@@ -200,6 +200,7 @@ import com.ljyh.mei.constants.GlassHdrEffectsKey
 import com.ljyh.mei.constants.LegacyApiCompatibilityNoticeShownKey
 import com.ljyh.mei.constants.LiquidGlassEnabledKey
 import com.ljyh.mei.constants.PredictiveBackAnimationEnabledKey
+import com.ljyh.mei.constants.JoinSearchWithBottomTabsKey
 import com.ljyh.mei.constants.ReduceTransparencyKey
 import com.ljyh.mei.constants.LastSelectedTabKey
 import com.ljyh.mei.constants.PlaybackSnapshotKey
@@ -477,6 +478,7 @@ class MainActivity : ComponentActivity() {
                 it[com.ljyh.mei.constants.ColorfulDetailBackgroundsKey] ?: true
             } ?: false
             val keepBottomBarExpanded = navigationPreferences?.get(KeepBottomBarExpandedKey) ?: false
+            val joinSearchWithBottomTabs = navigationPreferences?.get(JoinSearchWithBottomTabsKey) ?: false
             val horizontalSafeAreaEnabled = navigationPreferences?.get(HorizontalSafeAreaEnabledKey) ?: true
             val bottomFloatingContentExtraSpacing =
                 (navigationPreferences?.get(BottomFloatingContentExtraSpacingKey)
@@ -1832,6 +1834,7 @@ class MainActivity : ComponentActivity() {
                                 hint = navigationHint,
                                 items = navigationTabs,
                                 selectedKey = selectedIndex,
+                                searchJoinedWithTabs = joinSearchWithBottomTabs,
                                 onExpand = navigationScroll::expand,
                                 onSelected = { screen ->
                                     setLastSelectedTab(screen.name)
@@ -1852,7 +1855,7 @@ class MainActivity : ComponentActivity() {
                                 },
                                 backdrop = bottomControlsBackdrop,
                                 playerBottomSheetState = playerBottomSheetState,
-                                bottomMargin = navigationBottomMargin,
+                                bottomMargin = navigationBottomMargin - NavigationBarBottomMargin,
                                 onSearchBoundsChanged = { adaptiveNavigation.tabBarBounds.value = it },
                             )
                         }
@@ -2164,6 +2167,7 @@ private fun AnimatedBottomNavigationRow(
     hint: MiniPlayerChromeHint,
     items: List<GlasmioTabItem<Index>>,
     selectedKey: Index,
+    searchJoinedWithTabs: Boolean,
     onExpand: () -> Unit,
     onSelected: (Index) -> Unit,
     onSearchClick: () -> Unit,
@@ -2176,6 +2180,7 @@ private fun AnimatedBottomNavigationRow(
         GlasmioNavigationBarWithTrailingItem(
             items = items,
             trailingItem = GlasmioTabItem(Index.Search, stringResource(R.string.app_tab_search), SfSymbol.Search),
+            detachTrailingItem = !searchJoinedWithTabs,
             selectedKey = selectedKey,
             onExpand = onExpand,
             onSelected = { item -> if (item == Index.Search) onSearchClick() else onSelected(item) },

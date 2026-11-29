@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.neoruaa.glasmio.icons.GlasmioIconResolver
 import io.github.neoruaa.glasmio.icons.LocalGlasmioIconResolver
+import io.github.neoruaa.glasmio.icons.LocalGlasmioSymbolTypeface
 import org.xmlpull.v1.XmlPullParser
 import com.ljyh.mei.R
 
@@ -24,7 +25,10 @@ private class AppleMusicTabIconResolver(context: Context) : GlasmioIconResolver 
     private val icons = mutableMapOf<String, ImageVector>()
     private val resourceBySymbol = mapOf(
         "house.fill" to R.drawable.apple_music_tab_home,
+        "safari.fill" to R.drawable.apple_music_tab_browse,
+        "music.note.square.stack.fill" to R.drawable.apple_music_tab_library,
         "radio.fill" to R.drawable.apple_music_tab_radio,
+        "dot.radiowaves.left.and.right" to R.drawable.apple_music_tab_radio,
         "magnifyingglass" to R.drawable.apple_music_tab_search,
     )
 
@@ -117,6 +121,7 @@ internal fun AppleMusicTabIconProvider(content: @Composable () -> Unit) {
 
     CompositionLocalProvider(
         LocalGlasmioIconResolver provides resolver,
+        LocalGlasmioSymbolTypeface provides null,
         content = content,
     )
 }

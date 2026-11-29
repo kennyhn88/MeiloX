@@ -60,6 +60,7 @@ import com.ljyh.mei.constants.GlassHdrEffectsKey
 import com.ljyh.mei.constants.LiquidGlassEnabledKey
 import com.ljyh.mei.constants.ReduceTransparencyKey
 import com.ljyh.mei.constants.PredictiveBackAnimationEnabledKey
+import com.ljyh.mei.constants.JoinSearchWithBottomTabsKey
 import com.ljyh.mei.constants.PodcastsEnabledKey
 import com.ljyh.mei.constants.DownloadsEnabledKey
 import com.ljyh.mei.constants.CloudMusicEnabledKey
@@ -118,6 +119,8 @@ fun AppearanceSettings(
     val (reduceTransparency, setReduceTransparency) = rememberPreference(ReduceTransparencyKey, false)
     val (predictiveBackAnimation, setPredictiveBackAnimation) =
         rememberPreference(PredictiveBackAnimationEnabledKey, true)
+    val (joinSearchWithBottomTabs, setJoinSearchWithBottomTabs) =
+        rememberPreference(JoinSearchWithBottomTabsKey, false)
     val podcastsEnabled by rememberPreference(PodcastsEnabledKey, true)
     val downloadsEnabled by rememberPreference(DownloadsEnabledKey, true)
     val cloudMusicEnabled by rememberPreference(CloudMusicEnabledKey, true)
@@ -236,6 +239,13 @@ fun AppearanceSettings(
                     "arrow.uturn.backward.circle",
                     predictiveBackAnimation,
                     setPredictiveBackAnimation,
+                )
+                AppearanceToggle(
+                    R.string.appearance_join_search_with_bottom_tabs,
+                    R.string.appearance_join_search_with_bottom_tabs_description,
+                    "magnifyingglass",
+                    joinSearchWithBottomTabs,
+                    setJoinSearchWithBottomTabs,
                 )
             }
         }

@@ -988,6 +988,8 @@
     <string name="appearance_reduce_transparency_description">使用不透明背景，讓控制項和文字更清晰。</string>
     <string name="appearance_predictive_back">預見式返回動畫</string>
     <string name="appearance_predictive_back_description">返回手勢時預覽上一頁，關閉後僅在手勢完成時返回。</string>
+    <string name="appearance_join_search_with_bottom_tabs">底部「搜尋」圖示與左側圖示連在一起</string>
+    <string name="appearance_join_search_with_bottom_tabs_description">開啟後，搜尋圖示會併入底部導覽圖示群組，並與其他圖示保持等距。</string>
     <string name="appearance_library_default_page">預設頁面</string>
     <!-- values-zh-rTW/artist_catalog_search.xml -->
     <string name="artist_songs_search">搜尋歌曲或專輯</string>

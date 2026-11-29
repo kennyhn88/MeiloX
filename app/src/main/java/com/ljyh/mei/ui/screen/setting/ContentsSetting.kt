@@ -58,6 +58,15 @@ private val contentFeatureSettings = listOf(
     ContentFeatureSetting(ContentFeature.ListeningHistory, R.string.content_history, R.string.content_history_description, "clock"),
 )
 
+private fun contentTabSymbol(index: Index): SfSymbol = when (index) {
+    Index.FindMusic -> SfSymbol.Safari
+    Index.Library -> SfSymbol.MusicNoteList
+    Index.Downloads -> SfSymbol.Download
+    Index.Cloud -> SfSymbol.Cloud
+    Index.History -> SfSymbol.Clock
+    else -> index.symbol
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ContentsSetting(
@@ -148,7 +157,7 @@ fun ContentsSetting(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            SfIcon(item.symbol, null)
+                            SfIcon(contentTabSymbol(item), null)
                             Text(stringResource(item.labelRes), modifier = Modifier.weight(1f))
                             MeiloXSwitch(checked = enabled, onCheckedChange = setEnabled)
                         }
@@ -165,7 +174,7 @@ fun ContentsSetting(
                     }
                     SettingsCard(modifier = Modifier.fillMaxWidth(), onClick = if (moduleEnabled) ({ setTabEnabled(setting.feature, !enabled) }) else null) {
                         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            SfIcon(navigationItem.symbol, null)
+                            SfIcon(contentTabSymbol(navigationItem), null)
                             Text(stringResource(setting.titleRes), modifier = Modifier.weight(1f))
                             MeiloXSwitch(checked = enabled && moduleEnabled, onCheckedChange = { setTabEnabled(setting.feature, it) }, enabled = moduleEnabled)
                         }
@@ -180,7 +189,7 @@ fun ContentsSetting(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        SfIcon(Index.Settings.symbol, null)
+                        SfIcon(contentTabSymbol(Index.Settings), null)
                         Text(stringResource(Index.Settings.labelRes), modifier = Modifier.weight(1f))
                         MeiloXSwitch(checked = settingsTab, onCheckedChange = setSettingsTab)
                     }
@@ -212,7 +221,7 @@ fun ContentsSetting(
                     moveUpLabel = stringResource(R.string.move_up),
                     moveDownLabel = stringResource(R.string.move_down),
                 ) { item ->
-                    SfIcon(item.symbol, null)
+                    SfIcon(contentTabSymbol(item), null)
                     Text(
                         text = stringResource(item.labelRes),
                         style = IosTypography.body,

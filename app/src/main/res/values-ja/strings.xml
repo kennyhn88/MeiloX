@@ -983,6 +983,8 @@
   <string name="appearance_reduce_transparency_description">コントロールとテキストを読みやすくするため、不透明な背景を使用します。</string>
   <string name="appearance_predictive_back">予測型の戻るアニメーション</string>
   <string name="appearance_predictive_back_description">スワイプ中に前のページをプレビューします。オフにすると、ジェスチャーが完了した後にのみ戻ります。</string>
+  <string name="appearance_join_search_with_bottom_tabs">下部の「検索」アイコンをタブグループに結合</string>
+  <string name="appearance_join_search_with_bottom_tabs_description">オンにすると、検索が下部ナビゲーションのアイコン列に加わり、他のアイコンと等間隔に並びます。</string>
   <string name="appearance_library_default_page">デフォルトページ</string>
   <!-- values/artist_catalog_search.xml -->
   <string name="artist_songs_search">曲またはアルバムを検索</string>
